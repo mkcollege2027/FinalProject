@@ -1,11 +1,6 @@
 from settings import *
-
-class Level:
-    def __init__(self):
-        self.display_surface = pygame.display.get_surface()
-
-    def run(self):
-        self.display_surface.fill('pink')
+from pytmx.util_pygame import load_pygame
+from os.path import join
 
 class Game: 
     def __init__(self):
@@ -13,7 +8,9 @@ class Game:
         self.display_surface = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
         pygame.display.set_caption('Woodland Forager')
 
-        self.level = Level()
+        self.tmx_maps = {0: load_pygame(join('..', 'data', 'tmx', 'basic.tmx'))}
+
+        self.level = Level(self.tmx_maps[0])
 
     def run(self):
         while True:
@@ -25,6 +22,21 @@ class Game:
             self.level.run()
 
             pygame.display.update()
+
+class Level:
+    def __init__(self, tmx_map):
+        self.display_surface = pygame.display.get_surface()
+
+        self.setup(tmx_map)
+
+    def setup(self, tmx_map):
+        for x, y, surf in tmx_map.get_layer_by_name('Terrain').tiles():
+            print(x)
+            print(y)
+            print(surf)
+
+    def run(self):
+        self.display_surface.fill('pink')
 
 if __name__ == '__main__':
     game = Game()
