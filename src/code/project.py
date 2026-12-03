@@ -41,20 +41,12 @@ class Level:
 
         for obj in tmx_map.get_layer_by_name('Objects'):
             if obj.name == 'player':
-                print(f'Tiled X: {obj.x}')
-                print(f'Tiled Y: {obj.y}')
-                print(f'Object width: {obj.width}')
-                print(f'Object height: {obj.height}')
-
                 pos = (obj.x * self.scale_factor, obj.y * self.scale_factor -60)
 
                 Player(pos, self.all_sprites)
 
-            print('Scale factor:', self.scale_factor)
-            print('Player Tiled position:', (obj.x, obj.y))
-            print('Player Pygame position:', pos)
-
     def run(self):
+        self.all_sprites.update()
         self.display_surface.fill('pink')
         self.all_sprites.draw(self.display_surface)
 
@@ -73,6 +65,29 @@ class Player(pygame.sprite.Sprite):
         self.image = pygame.Surface((140,192))
         self.image.fill('navy')
         self.rect = self.image.get_frect(topleft = pos)
+
+    # movement
+        self.direction = vector()
+        self.speed = 0.1
+
+    def input(self):
+        keys = pygame.key.get_pressed()
+        input_vector = vector(0, 0)
+
+        if keys[pygame.K_RIGHT]:
+            input_vector.x += 1
+        if keys[pygame.K_LEFT]:
+            input_vector.x -= 1
+
+        self.direction = input_vector
+
+    def move(self):
+        self.rect.topleft += self.direction * self.speed
+
+    def update(self):
+        self.input()
+        self.move()
+
 
 if __name__ == '__main__':
     game = Game()
