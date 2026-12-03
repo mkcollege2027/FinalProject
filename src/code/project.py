@@ -7,19 +7,21 @@ class Game:
         pygame.init()
         self.display_surface = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
         pygame.display.set_caption('Woodland Forager')
+        self.clock = pygame.time.Clock()
 
         self.tmx_maps = {0: load_pygame(join('..', 'data', 'tmx', 'basic.tmx'), invert_y=False)}
 
         self.level = Level(self.tmx_maps[0])
 
     def run(self):
+        dt = self.clock.tick() / 1000
         while True:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     pygame.quit()
                     sys.exit()
 
-            self.level.run()
+            self.level.run(dt)
 
             pygame.display.update()
 
@@ -32,21 +34,22 @@ class Level:
 
         # groups
         self.all_sprites = pygame.sprite.Group()
+        self.collision_sprites = pygame.sprite.Group()
 
         self.setup(tmx_map)
 
     def setup(self, tmx_map):
         for x, y, surf in tmx_map.get_layer_by_name('Terrain').tiles():
-            Sprite((x * TILE_SIZE,y * TILE_SIZE), surf, self.all_sprites)
+            Sprite((x * TILE_SIZE,y * TILE_SIZE), surf, (self.all_sprites, self.collision_sprites))
 
         for obj in tmx_map.get_layer_by_name('Objects'):
             if obj.name == 'player':
-                pos = (obj.x * self.scale_factor, obj.y * self.scale_factor -60)
+                pos = (obj.x * self.scale_factor, obj.y * self.scale_factor)
 
-                Player(pos, self.all_sprites)
+                Player(pos, self.all_sprites, self.collision_sprites)
 
-    def run(self):
-        self.all_sprites.update()
+    def run(self, dt):
+        self.all_sprites.update(dt)
         self.display_surface.fill('pink')
         self.all_sprites.draw(self.display_surface)
 
@@ -58,17 +61,25 @@ class Sprite(pygame.sprite.Sprite):
         self.image = pygame.Surface((TILE_SIZE,TILE_SIZE))
         self.image.fill('maroon')
         self.rect = self.image.get_frect(topleft = pos)
+        self.old_rect = self.rect.copy()
 
 class Player(pygame.sprite.Sprite):
-    def __init__(self, pos, groups):
+    def __init__(self, pos, groups, collision_sprites):
         super().__init__(groups)
         self.image = pygame.Surface((140,192))
         self.image.fill('navy')
+
+        # rects
         self.rect = self.image.get_frect(topleft = pos)
+        self.old_rect = self.rect.copy()
 
     # movement
         self.direction = vector()
-        self.speed = 0.1
+        self.speed = 50
+
+    # collision
+        self.collision_sprites = collision_sprites
+
 
     def input(self):
         keys = pygame.key.get_pressed()
@@ -79,14 +90,31 @@ class Player(pygame.sprite.Sprite):
         if keys[pygame.K_LEFT]:
             input_vector.x -= 1
 
-        self.direction = input_vector
+        self.direction = input_vector.normalize() if input_vector else input_vector
 
-    def move(self):
-        self.rect.topleft += self.direction * self.speed
+    def move(self, dt):
+        self.rect.x += self.direction.x * self.speed * dt
+        self.collision('horizontal')
+        self.rect.y += self.direction.y * self.speed * dt
+        self.collision('vertical')
 
-    def update(self):
+    def collision(self, axis):
+        for sprite in self.collision_sprites:
+            if sprite.rect.colliderect(self.rect):
+                if axis == 'horizontal':
+                    # left
+                     if self.rect.left <= sprite.rect.right and self.old_rect.left >= sprite.old_rect.right:
+                        self.rect.left = sprite.rect.right
+                    # right
+                     if self.rect.right >= sprite.rect.left and self.old_rect.right <= sprite.old_rect.left:
+                        self.rect.right = sprite.rect.left
+                else: # vertical
+                    pass
+
+    def update(self, dt):
+        self.old_rect = self.rect.copy()
         self.input()
-        self.move()
+        self.move(dt)
 
 
 if __name__ == '__main__':
