@@ -75,12 +75,14 @@ class Player(pygame.sprite.Sprite):
 
     # movement
         self.direction = vector()
-        self.speed = 50
+        self.speed = 60
         self.gravity = 1300
+        self.jump = False
+        self.jump_height = 650
 
     # collision
         self.collision_sprites = collision_sprites
-
+        self.on_surface = {'floor': False, 'left': False, 'right': False}
 
     def input(self):
         keys = pygame.key.get_pressed()
@@ -93,6 +95,9 @@ class Player(pygame.sprite.Sprite):
 
         self.direction.x = input_vector.normalize().x if input_vector else input_vector.x
 
+        if keys[pygame.K_SPACE]:
+            self.jump = True
+
     def move(self, dt):
         # horizontal
         self.rect.x += self.direction.x * self.speed * dt
@@ -103,6 +108,21 @@ class Player(pygame.sprite.Sprite):
         self.direction.y += self.gravity /2 * dt
         self.collision('vertical')
 
+        if self.jump:
+            if self.on_surface['floor']:
+                self.direction.y = -self.jump_height
+            self.jump = False
+
+    def check_contact(self):
+        floor_rect = pygame.Rect(self.rect.bottomleft, (self.rect.width, 2))
+        # right_rect
+        # left_rect
+        collide_rects = [sprite.rect for sprite in self.collision_sprites]
+
+        # collisions
+        self.on_surface['floor'] = True if floor_rect.collidelist(collide_rects) >= 0 else False
+        
+        
     def collision(self, axis):
         for sprite in self.collision_sprites:
             if sprite.rect.colliderect(self.rect):
@@ -126,6 +146,7 @@ class Player(pygame.sprite.Sprite):
         self.old_rect = self.rect.copy()
         self.input()
         self.move(dt)
+        self.check_contact()
 
 
 if __name__ == '__main__':
