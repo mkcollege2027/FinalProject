@@ -75,7 +75,7 @@ class Player(pygame.sprite.Sprite):
 
     # movement
         self.direction = vector()
-        self.speed = 55
+        self.speed = 70
         self.gravity = 1000
         self.jump = False
         self.jump_height = 650
@@ -86,30 +86,31 @@ class Player(pygame.sprite.Sprite):
 
         # timer
         self.timers = {
-            'wall jump': Timer(2000)
+            'wall jump': Timer(400),
+            'wall slide block': Timer(250)
         }
 
     def input(self):
         keys = pygame.key.get_pressed()
         input_vector = vector(0, 0)
 
-        if keys[pygame.K_RIGHT]:
-            input_vector.x += 1
-        if keys[pygame.K_LEFT]:
-            input_vector.x -= 1
+        if not self.timers['wall jump'].active:
+            if keys[pygame.K_RIGHT]:
+                input_vector.x += 1
+            if keys[pygame.K_LEFT]:
+                input_vector.x -= 1
 
-        self.direction.x = input_vector.normalize().x if input_vector else input_vector.x
+            self.direction.x = input_vector.normalize().x if input_vector else input_vector.x
 
         if keys[pygame.K_SPACE]:
             self.jump = True
-            self.timer['wall jump'].activate()
 
     def move(self, dt):
         # horizontal
         self.rect.x += self.direction.x * self.speed * dt
         self.collision('horizontal')
         # vertical
-        if not self.on_surface['floor'] and any((self.on_surface['left'], self.on_surface['right'])):
+        if not self.on_surface['floor'] and any((self.on_surface['left'], self.on_surface['right'])) and not self.timers['wall slide block'].active:
             self.direction.y = 0
             self.rect.y += self.gravity / 10 * dt
         else:
@@ -121,7 +122,9 @@ class Player(pygame.sprite.Sprite):
         if self.jump:
             if self.on_surface['floor']:
                 self.direction.y = -self.jump_height
-            elif any((self.on_surface['left'], self.on_surface['right'])):
+                self.timers['wall slide block'].activate()
+            elif any((self.on_surface['left'], self.on_surface['right'])) and not self.timers['wall slide block'].active:
+                self.timers['wall jump'].activate()
                 self.direction.y = -self.jump_height
                 self.direction.x = 1 if self.on_surface['left'] else -1
             self.jump = False
