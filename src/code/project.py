@@ -39,29 +39,61 @@ class Level:
         self.setup(tmx_map)
 
     def setup(self, tmx_map):
+        # tiles
         for x, y, surf in tmx_map.get_layer_by_name('Terrain').tiles():
-            Sprite((x * TILE_SIZE,y * TILE_SIZE), surf, (self.all_sprites, self.collision_sprites))
+            Sprite((x * TILE_SIZE, y * TILE_SIZE), surf, (self.all_sprites, self.collision_sprites))
 
+        # objects
         for obj in tmx_map.get_layer_by_name('Objects'):
             if obj.name == 'player':
                 pos = (obj.x * self.scale_factor, obj.y * self.scale_factor - 60)
 
                 Player(pos, self.all_sprites, self.collision_sprites)
 
+        # moving objects
+        for obj in tmx_map.get_layer_by_name('Moving Objects'):
+            if obj.name == 'helicopter':
+                if obj.width > obj.height: # horizontal
+                    move_dir = 'x'
+                    start_pos = (obj.x * self.scale_factor, (obj.y + obj.height / 2) * self.scale_factor)
+                    end_pos = ((obj.x + obj.width) * self.scale_factor, (obj.y + obj.height / 2) * self.scale_factor)
+                else: # vertical
+                    move_dir = 'y'
+                    start_pos = ((obj.x + obj.width / 2) * self.scale_factor, obj.y * self.scale_factor)
+                    end_pos = ((obj.x + obj.width / 2) * self.scale_factor, (obj.y + obj.height) * self.scale_factor)
+
+                speed = obj.properties['speed']
+                MovingSprite(self.all_sprites, start_pos, end_pos, move_dir, speed)
+
     def run(self, dt):
         self.all_sprites.update(dt)
         self.display_surface.fill('pink')
         self.all_sprites.draw(self.display_surface)
 
-        
-
 class Sprite(pygame.sprite.Sprite):
-    def __init__(self, pos, surf, groups):
+    def __init__(self, pos, surf = pygame.Surface((TILE_SIZE,TILE_SIZE)), groups = None):
         super().__init__(groups)
-        self.image = pygame.Surface((TILE_SIZE,TILE_SIZE))
+        self.image = pygame.transform.scale(surf, (TILE_SIZE, TILE_SIZE))
         self.image.fill('maroon')
         self.rect = self.image.get_frect(topleft = pos)
         self.old_rect = self.rect.copy()
+
+class MovingSprite(Sprite):
+    def __init__(self, groups, start_pos, end_pos, move_dir, speed):
+        surf = pygame.Surface((200, 50))
+        super().__init__(start_pos, surf, groups)
+        self.rect.center = start_pos
+        self.start_pos = vector(start_pos)
+        self.end_pos = vector(end_pos)
+
+        # movement
+        self.speed = speed
+        self.direction = vector(1, 0) if move_dir == 'x' else vector(0, 1)
+        self.move_dir = move_dir
+
+    def update(self, dt):
+        self.old_rect = self.rect.copy()
+        #self.rect.topleft += self.direction * self.speed * dt
 
 class Player(pygame.sprite.Sprite):
     def __init__(self, pos, groups, collision_sprites):
