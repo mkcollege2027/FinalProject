@@ -63,7 +63,7 @@ class Level:
                     end_pos = ((obj.x + obj.width / 2) * self.scale_factor, (obj.y + obj.height) * self.scale_factor)
 
                 speed = obj.properties['speed']
-                MovingSprite(self.all_sprites, start_pos, end_pos, move_dir, speed)
+                MovingSprite((self.all_sprites, self.collision_sprites), start_pos, end_pos, move_dir, speed)
 
     def run(self, dt):
         self.all_sprites.update(dt)
@@ -87,12 +87,16 @@ class MovingSprite(Sprite):
     def __init__(self, groups, start_pos, end_pos, move_dir, speed):
         surf = pygame.Surface((200, 50))
         super().__init__(start_pos, surf, groups)
-        self.old_rect = self.rect.copy()
+        if move_dir == 'x':
+            self.rect.midleft = start_pos
+        else:
+            self.rect.midtop = start_pos
         self.start_pos = start_pos
         self.end_pos = end_pos
 
         # movement
-        self.speed = speed
+        self.moving = True
+        self.speed = speed / 2
         self.direction = vector(1, 0) if move_dir == 'x' else vector(0, 1)
         self.move_dir = move_dir
 
@@ -120,7 +124,7 @@ class MovingSprite(Sprite):
 class Player(pygame.sprite.Sprite):
     def __init__(self, pos, groups, collision_sprites):
         super().__init__(groups)
-        self.image = pygame.Surface((140,192))
+        self.image = pygame.Surface((60,192))
         self.image.fill('navy')
 
         # rects
@@ -130,13 +134,14 @@ class Player(pygame.sprite.Sprite):
     # movement
         self.direction = vector()
         self.speed = 70
-        self.gravity = 1000
+        self.gravity = 800
         self.jump = False
         self.jump_height = 650
 
     # collision
         self.collision_sprites = collision_sprites
         self.on_surface = {'floor': False, 'left': False, 'right': False}
+        self.platform = None
 
         # timer
         self.timers = {
@@ -177,11 +182,16 @@ class Player(pygame.sprite.Sprite):
             if self.on_surface['floor']:
                 self.direction.y = -self.jump_height
                 self.timers['wall slide block'].activate()
+                self.rect.bottom -= 1
             elif any((self.on_surface['left'], self.on_surface['right'])) and not self.timers['wall slide block'].active:
                 self.timers['wall jump'].activate()
                 self.direction.y = -self.jump_height
                 self.direction.x = 1 if self.on_surface['left'] else -1
             self.jump = False
+
+    def platform_move(self, dt):
+        if self.platform:
+            self.rect.topleft += self.platform.direction * self.platform.speed * dt
 
     def check_contact(self):
         floor_rect = pygame.Rect(self.rect.bottomleft, (self.rect.width, 2))
@@ -193,7 +203,11 @@ class Player(pygame.sprite.Sprite):
         self.on_surface['floor'] = True if floor_rect.collidelist(collide_rects) >= 0 else False
         self.on_surface['right'] = True if right_rect.collidelist(collide_rects) >= 0 else False
         self.on_surface['left']  = True if left_rect.collidelist(collide_rects) >= 0 else False
-        
+
+        self.platform = None
+        for sprite in [sprite for sprite in self.collision_sprites.sprites() if hasattr(sprite, 'moving')]:
+            if sprite.rect.colliderect(floor_rect):
+                self.platform = sprite
         
     def collision(self, axis):
         for sprite in self.collision_sprites:
@@ -209,6 +223,8 @@ class Player(pygame.sprite.Sprite):
                     # top
                     if self.rect.top <= sprite.rect.bottom and self.old_rect.top >= sprite.old_rect.bottom:
                         self.rect.top = sprite.rect.bottom
+                        if hasattr(sprite, 'moving'):
+                            self.rect.top += 6
                     # bottom
                     if self.rect.bottom >= sprite.rect.top and self.old_rect.bottom <= sprite.old_rect.top:
                         self.rect.bottom = sprite.rect.top
@@ -223,6 +239,7 @@ class Player(pygame.sprite.Sprite):
         self.update_timers()
         self.input()
         self.move(dt)
+        self.platform_move(dt)
         self.check_contact()
 
 
