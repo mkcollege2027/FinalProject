@@ -48,7 +48,7 @@ class Level:
             if obj.name == 'player':
                 pos = (obj.x * self.scale_factor, obj.y * self.scale_factor - 60)
 
-                Player(pos, self.all_sprites, self.collision_sprites)
+                self.player = Player(pos, self.all_sprites, self.collision_sprites)
 
         # moving objects
         for obj in tmx_map.get_layer_by_name('Moving Objects'):
@@ -69,6 +69,12 @@ class Level:
         self.all_sprites.update(dt)
         self.display_surface.fill('pink')
         self.all_sprites.draw(self.display_surface)
+
+        # hitbox visuals
+        for sprite in self.collision_sprites:
+            pygame.draw.rect(self.display_surface, 'green', sprite.rect, 2)
+        
+        pygame.draw.rect(self.display_surface, 'red', self.player.hitbox_rect, 2)
 
 class Sprite(pygame.sprite.Sprite):
     scale_image = True
@@ -92,8 +98,12 @@ class MovingSprite(Sprite):
             self.rect.midleft = start_pos
         else:
             self.rect.midtop = start_pos
+
+        self.old_rect = self.rect.copy()
         self.start_pos = start_pos
         self.end_pos = end_pos
+
+        
 
         # movement
         self.moving = True
@@ -199,7 +209,7 @@ class Player(pygame.sprite.Sprite):
             self.hitbox_rect.topleft += self.platform.direction * self.platform.speed * dt
 
     def check_contact(self):
-        floor_rect = pygame.Rect(self.hitbox_rect.bottomleft, (self.hitbox_rect.width, 2))
+        floor_rect = pygame.Rect(self.hitbox_rect.bottomleft, (self.hitbox_rect.width, 5))
         right_rect = pygame.Rect(self.hitbox_rect.topright + vector(0, self.hitbox_rect.height / 4), (2, self.hitbox_rect.height / 2))
         left_rect = pygame.Rect(self.hitbox_rect.topleft + vector(-2, self.hitbox_rect.height / 4), (2, self.hitbox_rect.height / 2))
         collide_rects = [sprite.rect for sprite in self.collision_sprites]
