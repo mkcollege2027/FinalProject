@@ -14,8 +14,8 @@ class Game:
         self.level = Level(self.tmx_maps[0])
 
     def run(self):
-        dt = self.clock.tick() / 1000
         while True:
+            dt = self.clock.tick() / 1000
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     pygame.quit()
@@ -33,7 +33,7 @@ class Level:
         self.scale_factor = TILE_SIZE / tmx_map.tilewidth
 
         # groups
-        self.all_sprites = pygame.sprite.Group()
+        self.all_sprites = AllSprites()
         self.collision_sprites = pygame.sprite.Group()
 
         self.setup(tmx_map)
@@ -68,13 +68,26 @@ class Level:
     def run(self, dt):
         self.all_sprites.update(dt)
         self.display_surface.fill('pink')
-        self.all_sprites.draw(self.display_surface)
+        self.all_sprites.draw(self.player.hitbox_rect.center)
 
         # hitbox visuals
         for sprite in self.collision_sprites:
-            pygame.draw.rect(self.display_surface, 'green', sprite.rect, 2)
+            #pygame.draw.rect(self.display_surface, 'green', sprite.rect, 2)
         
-        pygame.draw.rect(self.display_surface, 'red', self.player.hitbox_rect, 2)
+        #pygame.draw.rect(self.display_surface, 'red', self.player.hitbox_rect, 2)
+
+class AllSprites(pygame.sprite.Group):
+    def __init__(self):
+        super().__init__()
+        self.display_surface = pygame.display.get_surface()
+        self.offset = vector()
+
+    def draw(self, target_pos):
+        self.offset.x = -(target_pos[0] - WINDOW_WIDTH / 2)
+        self.offset.y = -(target_pos[1] - WINDOW_HEIGHT / 2)
+        for sprite in self:
+            offset_pos = sprite.rect.topleft + self.offset
+            self.display_surface.blit(sprite.image, offset_pos)
 
 class Sprite(pygame.sprite.Sprite):
     scale_image = True
@@ -107,7 +120,7 @@ class MovingSprite(Sprite):
 
         # movement
         self.moving = True
-        self.speed = speed / 2
+        self.speed = speed * 1.5
         self.direction = vector(1, 0) if move_dir == 'x' else vector(0, 1)
         self.move_dir = move_dir
 
@@ -146,10 +159,10 @@ class Player(pygame.sprite.Sprite):
 
     # movement
         self.direction = vector()
-        self.speed = 70
-        self.gravity = 800
+        self.speed = 400
+        self.gravity = 3000
         self.jump = False
-        self.jump_height = 650
+        self.jump_height = 1000
 
     # collision
         self.collision_sprites = collision_sprites
