@@ -241,9 +241,9 @@ class Player(pygame.sprite.Sprite):
                         if hasattr(sprite, 'moving'):
                             self.hitbox_rect.top += 6
                     # bottom
-                    if self.hitbox_rect.bottom >= sprite.rect.top and self.old_rect.bottom <= sprite.old_rect.top:
+                    if self.hitbox_rect.bottom >= sprite.rect.top and self.old_rect.bottom <= sprite.old_rect.top + 5:
                         self.hitbox_rect.bottom = sprite.rect.top
-                    self.direction.y = 0
+                        self.direction.y = 0
 
     def update_timers(self):
         for timer in self.timers.values():
