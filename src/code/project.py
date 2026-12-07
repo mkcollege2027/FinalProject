@@ -11,13 +11,17 @@ class Game:
 
         self.tmx_maps = {0: load_pygame(join('..', 'data', 'tmx', 'basic.tmx'), invert_y=False)}
         self.import_assets()
-        self.level = Level(self.tmx_maps[0], self.level_frames)
+        self.level = Level(self.tmx_maps[0], self.level_frames, self.helicopter_image)
 
     def import_assets(self):
         self.level_frames = {
             'player' : import_sub_folders('..', 'graphics', 'Warrior')
         }
-        #print(self.level_frames['player'])
+        self.helicopter_image = pygame.image.load(
+        join('..', 'graphics', 'Assets', 'Helicopter.png')).convert_alpha()
+
+        self.helicopter_image = pygame.transform.scale(
+        self.helicopter_image, (200, 50))
 
     def run(self):
         while True:
@@ -32,8 +36,9 @@ class Game:
             pygame.display.update()
 
 class Level:
-    def __init__(self, tmx_map, level_frames):
+    def __init__(self, tmx_map, level_frames, helicopter_image):
         self.display_surface = pygame.display.get_surface()
+        self.helicopter_image = helicopter_image
 
          # Scaling
         self.scale_factor = TILE_SIZE / tmx_map.tilewidth
@@ -120,7 +125,7 @@ class Level:
                     end_pos = ((obj.x + obj.width / 2) * self.scale_factor, (obj.y + obj.height) * self.scale_factor)
 
                 speed = obj.properties['speed']
-                MovingSprite((self.all_sprites, self.collision_sprites), start_pos, end_pos, move_dir, speed)
+                MovingSprite((self.all_sprites, self.collision_sprites), start_pos, end_pos, move_dir, speed, self.helicopter_image)
 
     def run(self, dt):
         self.all_sprites.update(dt)
@@ -190,9 +195,9 @@ class CollisionSprite(pygame.sprite.Sprite):
 
 class MovingSprite(Sprite):
     scale_image = False
-    def __init__(self, groups, start_pos, end_pos, move_dir, speed):
+    def __init__(self, groups, start_pos, end_pos, move_dir, speed, image):
         surf = pygame.Surface((200, 50))
-        super().__init__(start_pos, surf, groups)
+        super().__init__(start_pos, image, groups)
         if move_dir == 'x':
             self.rect.midleft = start_pos
         else:
@@ -398,16 +403,15 @@ class Player(pygame.sprite.Sprite):
             self.attacking = False
 
     def get_state(self):
-        if self.on_surface['floor']:
             if self.attacking:
                 self.state = 'Attack'
-            else:
+            elif self.on_surface['floor']:
                 self.state = 'Idle' if self.direction.x == 0 else 'Run'
-        else:
-            if any((self.on_surface['left'], self.on_surface['right'])):
-                self.state = 'WallSlide'
             else:
-                self.state = 'Jump' if self.direction.y < 0 else 'Fall'
+                if any((self.on_surface['left'], self.on_surface['right'])):
+                    self.state = 'WallSlide'
+                else:
+                    self.state = 'Jump' if self.direction.y < 0 else 'Fall'
 
     def update(self, dt):
         self.old_rect = self.hitbox_rect.copy()
