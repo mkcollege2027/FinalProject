@@ -40,8 +40,43 @@ class Level:
 
     def setup(self, tmx_map):
         # tiles
-        for x, y, surf in tmx_map.get_layer_by_name('Terrain').tiles():
-            Sprite((x * TILE_SIZE, y * TILE_SIZE), surf, (self.all_sprites, self.collision_sprites))
+
+        tile_colliders = {
+            gid: colliders
+            for gid, colliders in tmx_map.get_tile_colliders()
+            }
+        for layer in ['Distance', 'FarBack', 'Background', 'Midground', 'Opacity1', 'Terrain', 'Foreground', 'Opacity2', 'Collectibles']:
+            for layer in tmx_map.layers:
+                if layer.name == 'Terrain':
+                    for x, y, surf in layer.tiles():
+
+                        # Draw tile normally
+                        pos = (x * TILE_SIZE, y * TILE_SIZE)
+                        Sprite(pos, surf, (self.all_sprites,))
+
+                        # Get custom collision objects
+                        gid = layer.data[y][x]
+                        colliders = tile_colliders.get(gid, [])
+                        
+
+                        if colliders:
+                            for collider in colliders:
+                                collision_rect = pygame.FRect(
+                                    pos[0] + collider.x * self.scale_factor,
+                                    pos[1] + collider.y * self.scale_factor,
+                                    collider.width * self.scale_factor,
+                                    collider.height * self.scale_factor
+                                )
+
+                                CollisionSprite(
+                                    collision_rect,
+                                    (self.collision_sprites,)
+                                )
+                        else:
+                            CollisionSprite(
+                                (*pos, TILE_SIZE, TILE_SIZE),
+                                (self.collision_sprites,)
+                            )
 
         # objects
         for obj in tmx_map.get_layer_by_name('Objects'):
@@ -72,9 +107,15 @@ class Level:
 
         # hitbox visuals
         for sprite in self.collision_sprites:
-            #pygame.draw.rect(self.display_surface, 'green', sprite.rect, 2)
-        
-        #pygame.draw.rect(self.display_surface, 'red', self.player.hitbox_rect, 2)
+            rect = sprite.rect.copy()
+            rect.topleft += self.all_sprites.offset
+
+            pygame.draw.rect(self.display_surface, 'green', rect, 3)
+
+        player_rect = self.player.hitbox_rect.copy()
+        player_rect.topleft += self.all_sprites.offset
+
+        pygame.draw.rect(self.display_surface, 'red', player_rect, 3)
 
 class AllSprites(pygame.sprite.Group):
     def __init__(self):
@@ -98,8 +139,17 @@ class Sprite(pygame.sprite.Sprite):
             self.image = pygame.transform.scale(surf, (TILE_SIZE, TILE_SIZE))
         else:
             self.image = surf
+
+        self.image = self.image.convert_alpha()
         #self.image.fill('maroon')
+        
         self.rect = self.image.get_frect(topleft = pos)
+        self.old_rect = self.rect.copy()
+
+class CollisionSprite(pygame.sprite.Sprite):
+    def __init__(self, rect, groups):
+        super().__init__(groups)
+        self.rect = pygame.FRect(rect)
         self.old_rect = self.rect.copy()
 
 class MovingSprite(Sprite):
@@ -148,7 +198,7 @@ class MovingSprite(Sprite):
 class Player(pygame.sprite.Sprite):
     def __init__(self, pos, groups, collision_sprites):
         super().__init__(groups)
-        self.og_image = pygame.image.load(join('..', 'graphics', 'Character', 'Idle', 'Character.png'))
+        self.og_image = pygame.image.load(join('..', 'graphics', 'Character', 'Idle', 'Character.png')).convert_alpha()
         self.image = pygame.transform.scale(self.og_image, (200, 200))
         #self.image.fill('navy')
 
@@ -160,9 +210,9 @@ class Player(pygame.sprite.Sprite):
     # movement
         self.direction = vector()
         self.speed = 400
-        self.gravity = 3000
+        self.gravity = 3100
         self.jump = False
-        self.jump_height = 1000
+        self.jump_height = 1100
 
     # collision
         self.collision_sprites = collision_sprites
@@ -242,19 +292,19 @@ class Player(pygame.sprite.Sprite):
             if sprite.rect.colliderect(self.hitbox_rect):
                 if axis == 'horizontal':
                     # left
-                     if self.hitbox_rect.left <= sprite.rect.right and self.old_rect.left >= sprite.old_rect.right:
+                     if self.hitbox_rect.left <= sprite.rect.right and int(self.old_rect.left) >= int(sprite.old_rect.right):
                         self.hitbox_rect.left = sprite.rect.right
                     # right
-                     if self.hitbox_rect.right >= sprite.rect.left and self.old_rect.right <= sprite.old_rect.left:
+                     if self.hitbox_rect.right >= sprite.rect.left and int(self.old_rect.right) <= int(sprite.old_rect.left):
                         self.hitbox_rect.right = sprite.rect.left
                 else: # vertical
                     # top
-                    if self.hitbox_rect.top <= sprite.rect.bottom and self.old_rect.top >= sprite.old_rect.bottom:
+                    if self.hitbox_rect.top <= sprite.rect.bottom and int(self.old_rect.top) >= int(sprite.old_rect.bottom):
                         self.hitbox_rect.top = sprite.rect.bottom
                         if hasattr(sprite, 'moving'):
                             self.hitbox_rect.top += 6
                     # bottom
-                    if self.hitbox_rect.bottom >= sprite.rect.top and self.old_rect.bottom <= sprite.old_rect.top + 5:
+                    if self.hitbox_rect.bottom >= sprite.rect.top and int(self.old_rect.bottom) <= int(sprite.old_rect.top + 5):
                         self.hitbox_rect.bottom = sprite.rect.top
                         self.direction.y = 0
 
