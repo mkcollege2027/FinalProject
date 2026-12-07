@@ -137,7 +137,7 @@ class Level:
         # enemies
         for obj in tmx_map.get_layer_by_name('Enemies'):
             if obj.name == 'Boar':
-                Boar((obj.x * self.scale_factor, obj.y * self.scale_factor), level_frames['boar'], (self.all_sprites, self.damage_sprites,self.boar_sprites), self.collision_sprites)
+                Boar((obj.x * self.scale_factor, obj.y * self.scale_factor), level_frames['boar'], (self.all_sprites, self.damage_sprites,self.boar_sprites), self.collision_sprites, self.player)
             if obj.name == 'Bee':
                 Bee((obj.x * self.scale_factor, obj.y * self.scale_factor), level_frames['bee'], (self.all_sprites, self.damage_sprites,self.boar_sprites), obj.properties['Reversed'], self.player)
 
@@ -147,16 +147,16 @@ class Level:
         self.all_sprites.draw(self.player.hitbox_rect.center)
 
         # hitbox visuals
-        #for sprite in self.collision_sprites:
-            #rect = sprite.rect.copy()
-            #rect.topleft += self.all_sprites.offset
+        for sprite in self.collision_sprites:
+            rect = sprite.rect.copy()
+            rect.topleft += self.all_sprites.offset
 
-            #pygame.draw.rect(self.display_surface, 'green', rect, 3)
+            pygame.draw.rect(self.display_surface, 'green', rect, 3)
 
         player_rect = self.player.hitbox_rect.copy()
         player_rect.topleft += self.all_sprites.offset
 
-        #pygame.draw.rect(self.display_surface, 'red', player_rect, 3)
+        pygame.draw.rect(self.display_surface, 'red', player_rect, 3)
 
 class AllSprites(pygame.sprite.Group):
     def __init__(self):
@@ -254,10 +254,22 @@ class MovingSprite(Sprite):
         self.check_border()
 
 class Boar(pygame.sprite.Sprite):
-    def __init__(self, pos, frames, groups, collision_sprites):
+    def __init__(self, pos, frames, groups, collision_sprites, player):
         super().__init__(groups)
         self.frames, self.frame_index = frames, 0
-        self.state = 'Idle'
+        self.state = 'Walk'
+        self.player = player
+
+        self.direction = choice((-1, 1))
+        self.speed = 100
+        self.charge_speed = 450
+
+        self.detection_range = 350
+        self.attacking = False
+        self.charge_timer = Timer(3000)
+
+        self.charge_duration = 0.6
+        self.charge_time = 0
 
         # scaling
         original_image = self.frames[self.state][self.frame_index]
@@ -280,36 +292,82 @@ class Boar(pygame.sprite.Sprite):
         self.direction = choice((-1, 1))
         self.collision_rects = [sprite.rect for sprite in collision_sprites]
         self.speed = 200
+        self.detection_range = 450
+        self.charge_speed = 450
+        self.attacking = False
+        self.charge_timer = Timer(3000)
+        self.charge_duration = 1
+        self.charge_time = 0
 
     def update(self, dt):
+        self.charge_timer.update()
 
-        # animate
+        # Find direction and distance to player
+        direction_to_player = vector(self.player.hitbox_rect.center) - vector(self.rect.center)
+        distance = direction_to_player.length()
+
+        # Detect player and start charging
+        if distance < self.detection_range and not self.attacking and not self.charge_timer.active:
+            self.attacking = True
+            self.state = 'Run'
+            self.frame_index = 0
+            self.charge_time = 0
+
+            if direction_to_player.x != 0:
+                self.direction = 1 if direction_to_player.x > 0 else -1
+
+        # Charging
+        if self.attacking:
+            self.charge_time += dt
+            self.rect.x += self.direction * self.charge_speed * dt
+
+            # Check for wall
+            if self.direction > 0:
+                wall_rect = pygame.FRect(self.rect.right, self.rect.top + 10, 2, self.rect.height - 20)
+                floor_rect = pygame.FRect(self.rect.right + 1, self.rect.bottom, 2, 2)
+            else:
+                wall_rect = pygame.FRect(self.rect.left - 2, self.rect.top + 10, 2, self.rect.height - 20)
+                floor_rect = pygame.FRect(self.rect.left - 3, self.rect.bottom, 2, 2)
+
+            # Stop charging at a wall, ledge, or after the charge duration
+            if wall_rect.collidelist(self.collision_rects) >= 0 or \
+            floor_rect.collidelist(self.collision_rects) < 0 or \
+            self.charge_time >= self.charge_duration:
+
+                self.attacking = False
+                self.state = 'Walk'
+                self.frame_index = 0
+                self.charge_timer.activate()
+
+        # Walking patrol
+        else:
+            self.state = 'Walk'
+
+            # Check for wall and ledge ahead
+            if self.direction > 0:
+                wall_rect = pygame.FRect(self.rect.right, self.rect.top + 10, 2, self.rect.height - 20)
+                floor_rect = pygame.FRect(self.rect.right + 1, self.rect.bottom, 2, 2)
+            else:
+                wall_rect = pygame.FRect(self.rect.left - 2, self.rect.top + 10, 2, self.rect.height - 20)
+                floor_rect = pygame.FRect(self.rect.left - 3, self.rect.bottom, 2, 2)
+
+            # Reverse direction if there's a wall or ledge
+            if wall_rect.collidelist(self.collision_rects) >= 0 or \
+            floor_rect.collidelist(self.collision_rects) < 0:
+                self.direction *= -1
+
+            else:
+                self.rect.x += self.direction * self.speed * dt
+
+        # Animation
         self.frame_index += ANIMATION_SPEED * dt
-        self.image = self.frames[self.state][int(self.frame_index % len(self.frames[self.state]))]
+        self.image = self.frames[self.state][
+            int(self.frame_index % len(self.frames[self.state]))
+        ]
+
+        # Face direction of movement
         if self.direction > 0:
             self.image = pygame.transform.flip(self.image, True, False)
-
-        # move
-        self.rect.x += self.direction * self.speed * dt
-
-        # wall collision
-        if self.direction > 0:
-            wall_rect = pygame.FRect(self.rect.right, self.rect.top + 10, 2, self.rect.height - 20)
-        else:
-            wall_rect = pygame.FRect(self.rect.left - 2, self.rect.top + 10, 2, self.rect.height - 20)
-
-        if wall_rect.collidelist(self.collision_rects) >= 0:
-            self.direction *= -1
-
-            self.rect.x += self.direction * 3
-
-        # reverse direction
-        floor_rect_right = pygame.FRect(self.rect.bottomright, (1,1))
-        floor_rect_left = pygame.FRect(self.rect.bottomleft, (-1,1))
-
-        if floor_rect_right.collidelist(self.collision_rects) < 0 and self.direction > 0 or\
-            floor_rect_left.collidelist(self.collision_rects) < 0 and self.direction < 0:
-            self.direction *= -1
 
 class Bee(pygame.sprite.Sprite):
     def __init__(self, pos, frames, groups, Reversed, player):
