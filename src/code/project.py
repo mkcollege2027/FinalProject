@@ -10,8 +10,14 @@ class Game:
         self.clock = pygame.time.Clock()
 
         self.tmx_maps = {0: load_pygame(join('..', 'data', 'tmx', 'basic.tmx'), invert_y=False)}
+        self.import_assets()
+        self.level = Level(self.tmx_maps[0], self.level_frames)
 
-        self.level = Level(self.tmx_maps[0])
+    def import_assets(self):
+        self.level_frames = {
+            'player' : import_sub_folders('..', 'graphics', 'Character')
+        }
+        #print(self.level_frames['player'])
 
     def run(self):
         while True:
@@ -26,7 +32,7 @@ class Game:
             pygame.display.update()
 
 class Level:
-    def __init__(self, tmx_map):
+    def __init__(self, tmx_map, level_frames):
         self.display_surface = pygame.display.get_surface()
 
          # Scaling
@@ -36,9 +42,9 @@ class Level:
         self.all_sprites = AllSprites()
         self.collision_sprites = pygame.sprite.Group()
 
-        self.setup(tmx_map)
+        self.setup(tmx_map, level_frames)
 
-    def setup(self, tmx_map):
+    def setup(self, tmx_map, level_frames):
         # tiles
 
         tile_colliders = {
@@ -55,39 +61,51 @@ class Level:
                 if layer.opacity < 1:
                     surf = surf.copy()
                     surf.set_alpha(int(layer.opacity * 255))
-                Sprite(pos, surf, (self.all_sprites,))
-
+            
+                
                 # Get custom collision objects
-                if layer_name == 'Terrain':
-                    gid = layer.data[y][x]
-                    colliders = tile_colliders.get(gid, [])
+                match layer_name:
+                    case 'Background' | 'Distance' | 'FarBack': z = Z_LAYERS['Background']
+                    case 'Foreground' | 'Opacity2' : z = Z_LAYERS['Foreground']
+                    case __: z = Z_LAYERS['Main']
+
+                Sprite(pos, surf, (self.all_sprites,), z)
+
+                match layer_name:
+                    case 'Terrain':
+                        gid = layer.data[y][x]
+                        colliders = tile_colliders.get(gid, [])
                         
 
-                    if colliders:
-                        for collider in colliders:
-                            collision_rect = pygame.FRect(
-                                pos[0] + collider.x * self.scale_factor,
-                                pos[1] + collider.y * self.scale_factor,
-                                collider.width * self.scale_factor,
-                                collider.height * self.scale_factor
-                            )
+                        if colliders:
+                            for collider in colliders:
+                                collision_rect = pygame.FRect(
+                                    pos[0] + collider.x * self.scale_factor,
+                                    pos[1] + collider.y * self.scale_factor,
+                                    collider.width * self.scale_factor,
+                                    collider.height * self.scale_factor
+                                )
 
+                                CollisionSprite(
+                                    collision_rect,
+                                    (self.collision_sprites,)
+                                )
+                        else:
                             CollisionSprite(
-                                collision_rect,
+                                (*pos, TILE_SIZE, TILE_SIZE),
                                 (self.collision_sprites,)
                             )
-                    else:
-                        CollisionSprite(
-                            (*pos, TILE_SIZE, TILE_SIZE),
-                            (self.collision_sprites,)
-                        )
 
         # objects
         for obj in tmx_map.get_layer_by_name('Objects'):
             if obj.name == 'player':
-                pos = (obj.x * self.scale_factor, obj.y * self.scale_factor - 60)
-
-                self.player = Player(pos, self.all_sprites, self.collision_sprites)
+                self.player = Player(
+                    pos = (obj.x * self.scale_factor, obj.y * self.scale_factor - 300),
+                    groups = self.all_sprites,
+                    collision_sprites = self.collision_sprites,
+                    frames = level_frames['player'])
+            else:
+                pass
 
         # moving objects
         for obj in tmx_map.get_layer_by_name('Moving Objects'):
@@ -106,7 +124,7 @@ class Level:
 
     def run(self, dt):
         self.all_sprites.update(dt)
-        self.display_surface.fill('pink')
+        self.display_surface.fill('sky blue')
         self.all_sprites.draw(self.player.hitbox_rect.center)
 
         # hitbox visuals
@@ -130,13 +148,13 @@ class AllSprites(pygame.sprite.Group):
     def draw(self, target_pos):
         self.offset.x = -(target_pos[0] - WINDOW_WIDTH / 2)
         self.offset.y = -(target_pos[1] - WINDOW_HEIGHT / 2)
-        for sprite in self:
+        for sprite in sorted(self, key = lambda sprite: sprite.z):
             offset_pos = sprite.rect.topleft + self.offset
             self.display_surface.blit(sprite.image, offset_pos)
 
 class Sprite(pygame.sprite.Sprite):
     scale_image = True
-    def __init__(self, pos, surf = pygame.Surface((TILE_SIZE,TILE_SIZE)), groups = None):
+    def __init__(self, pos, surf = pygame.Surface((TILE_SIZE,TILE_SIZE)), groups = None, z = Z_LAYERS['Main']):
         super().__init__(groups)
         self.image = surf
         if self.scale_image:
@@ -149,6 +167,20 @@ class Sprite(pygame.sprite.Sprite):
         
         self.rect = self.image.get_frect(topleft = pos)
         self.old_rect = self.rect.copy()
+        self.z = z
+
+class AnimatedSprite(Sprite):
+    def __init__(self, pos, frames, groups, z = Z_LAYERS['Main'], animation_speed = ANIMATION_SPEED):
+        self.frames, self.frame_index = frames, 0
+        super().__init__(pos, self.frames[self.frame_index], groups, z)
+        self.animation_speed = animation_speed
+
+    def animate(self, dt):
+        self.frame_index += self.animation_speed * dt
+        self.image = self.frames[int(self.frame_index % len(self.frames))]
+
+    def update(self, dt):
+        self.animate(dt)
 
 class CollisionSprite(pygame.sprite.Sprite):
     def __init__(self, rect, groups):
@@ -200,15 +232,22 @@ class MovingSprite(Sprite):
         self.check_border()
 
 class Player(pygame.sprite.Sprite):
-    def __init__(self, pos, groups, collision_sprites):
+    def __init__(self, pos, groups, collision_sprites, frames):
+        # general setup
         super().__init__(groups)
-        self.og_image = pygame.image.load(join('..', 'graphics', 'Character', 'Idle', 'Character.png')).convert_alpha()
-        self.image = pygame.transform.scale(self.og_image, (200, 200))
-        #self.image.fill('navy')
+        self.z = Z_LAYERS['Main']
+
+        # image
+        self.frames, self.frame_index = frames, 0
+        self.state, self.facing_right = 'Idle', True
+        self.og_image = self.frames[self.state][self.frame_index]
+        #self.og_image = pygame.image.load(join('..', 'graphics', 'Character', 'Idle', '0.png')).convert_alpha()
+        self.image = pygame.transform.scale(self.og_image, (200, 250))
+        
 
         # rects
         self.rect = self.image.get_frect(topleft = pos)
-        self.hitbox_rect = self.rect.inflate(-120, -0)
+        self.hitbox_rect = self.rect.inflate(-130, -92)
         self.old_rect = self.hitbox_rect.copy()
 
     # movement
@@ -316,14 +355,21 @@ class Player(pygame.sprite.Sprite):
         for timer in self.timers.values():
             timer.update()
 
+    def animate(self, dt):
+        self.frame_index += ANIMATION_SPEED * dt
+        self.og_image = self.frames[self.state][int(self.frame_index % len(self.frames[self.state]))]
+        self.image = pygame.transform.scale(self.og_image, (200, 250))
+
     def update(self, dt):
         self.old_rect = self.hitbox_rect.copy()
         self.update_timers()
+
         self.input()
         self.move(dt)
         self.platform_move(dt)
         self.check_contact()
 
+        self.animate(dt)
 
 if __name__ == '__main__':
     game = Game()
