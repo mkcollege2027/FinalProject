@@ -1,6 +1,7 @@
 from settings import *
 from pytmx.util_pygame import load_pygame
 from os.path import join
+from random import choice
 
 class Game: 
     def __init__(self):
@@ -16,9 +17,9 @@ class Game:
     def import_assets(self):
         self.level_frames = {
             'player' : import_sub_folders('..', 'graphics', 'Warrior'),
-            'boar' : import_folder('..', 'graphics', 'Enemies', 'Boar', 'Idle'),
-            'bee' : import_sub_folders('..', 'graphics', 'Enemies', 'Bee', 'Fly'),
-            'snail' : import_sub_folders('..', 'graphics', 'Enemies', 'Snail', 'Walk')
+            'boar' : import_sub_folders('..', 'graphics', 'Enemies', 'Boar'),
+            'bee' : import_sub_folders('..', 'graphics', 'Enemies', 'Bee'),
+            'snail' : import_sub_folders('..', 'graphics', 'Enemies', 'Snail')
         }
         
         self.helicopter_image = pygame.image.load(
@@ -137,7 +138,8 @@ class Level:
         for obj in tmx_map.get_layer_by_name('Enemies'):
             if obj.name == 'Boar':
                 Boar((obj.x * self.scale_factor, obj.y * self.scale_factor), level_frames['boar'], (self.all_sprites, self.damage_sprites,self.boar_sprites), self.collision_sprites)
-                print("Creating boar!")
+            if obj.name == 'Bee':
+                Bee((obj.x * self.scale_factor, obj.y * self.scale_factor), level_frames['bee'], (self.all_sprites, self.damage_sprites,self.boar_sprites), obj.properties['Reversed'], self.player)
 
     def run(self, dt):
         self.all_sprites.update(dt)
@@ -145,16 +147,16 @@ class Level:
         self.all_sprites.draw(self.player.hitbox_rect.center)
 
         # hitbox visuals
-        for sprite in self.collision_sprites:
-            rect = sprite.rect.copy()
-            rect.topleft += self.all_sprites.offset
+        #for sprite in self.collision_sprites:
+            #rect = sprite.rect.copy()
+            #rect.topleft += self.all_sprites.offset
 
-            pygame.draw.rect(self.display_surface, 'green', rect, 3)
+            #pygame.draw.rect(self.display_surface, 'green', rect, 3)
 
         player_rect = self.player.hitbox_rect.copy()
         player_rect.topleft += self.all_sprites.offset
 
-        pygame.draw.rect(self.display_surface, 'red', player_rect, 3)
+        #pygame.draw.rect(self.display_surface, 'red', player_rect, 3)
 
 class AllSprites(pygame.sprite.Group):
     def __init__(self):
@@ -255,22 +257,94 @@ class Boar(pygame.sprite.Sprite):
     def __init__(self, pos, frames, groups, collision_sprites):
         super().__init__(groups)
         self.frames, self.frame_index = frames, 0
+        self.state = 'Idle'
 
         # scaling
-        self.image = self.frames[self.frame_index]
-        original_width, original_height = self.image.get_size()
-
+        original_image = self.frames[self.state][self.frame_index]
+        original_width, original_height = original_image.get_size()
         scale = 150 / original_height
         new_size = (int(original_width * scale), 150)
+        self.frames = {
+            state: [
+                pygame.transform.scale(frame, new_size)
+                for frame in animation_frames
+            ]
+            for state, animation_frames in self.frames.items()
+        }
 
-        self.frames = [
-            pygame.transform.scale(frame, new_size)
-            for frame in self.frames
-        ]
-
-        self.image = self.frames[self.frame_index]
+        self.image = self.frames[self.state][self.frame_index]
         self.rect = self.image.get_frect(bottomleft = pos)
+        self.old_rect = self.rect.copy()
         self.z = Z_LAYERS['Main']
+
+        self.direction = choice((-1, 1))
+        self.collision_rects = [sprite.rect for sprite in collision_sprites]
+        self.speed = 200
+
+    def update(self, dt):
+
+        # animate
+        self.frame_index += ANIMATION_SPEED * dt
+        self.image = self.frames[self.state][int(self.frame_index % len(self.frames[self.state]))]
+        if self.direction > 0:
+            self.image = pygame.transform.flip(self.image, True, False)
+
+        # move
+        self.rect.x += self.direction * self.speed * dt
+
+        # wall collision
+        if self.direction > 0:
+            wall_rect = pygame.FRect(self.rect.right, self.rect.top + 10, 2, self.rect.height - 20)
+        else:
+            wall_rect = pygame.FRect(self.rect.left - 2, self.rect.top + 10, 2, self.rect.height - 20)
+
+        if wall_rect.collidelist(self.collision_rects) >= 0:
+            self.direction *= -1
+
+            self.rect.x += self.direction * 3
+
+        # reverse direction
+        floor_rect_right = pygame.FRect(self.rect.bottomright, (1,1))
+        floor_rect_left = pygame.FRect(self.rect.bottomleft, (-1,1))
+
+        if floor_rect_right.collidelist(self.collision_rects) < 0 and self.direction > 0 or\
+            floor_rect_left.collidelist(self.collision_rects) < 0 and self.direction < 0:
+            self.direction *= -1
+
+class Bee(pygame.sprite.Sprite):
+    def __init__(self, pos, frames, groups, Reversed):
+        super().__init__(groups)
+
+        if Reversed:
+            # flip all frames
+            self.frames = {}
+            for key, surfs in frames.items():
+                self.frames[key] = [pygame.transform.flip(surf, True, False) for surf in surfs]
+
+        else:
+            self.frames = frames
+
+        self.frame_index = 0
+        self.state = 'Fly'
+
+        # scaling
+        original_image = self.frames[self.state][self.frame_index]
+        original_width, original_height = original_image.get_size()
+        scale = 250 / original_height
+        new_size = (int(original_width * scale), 250)
+        self.frames = {
+            state: [
+                pygame.transform.scale(frame, new_size)
+                for frame in animation_frames
+            ]
+            for state, animation_frames in self.frames.items()
+        }
+
+        self.image = self.frames[self.state][self.frame_index]
+        self.rect = self.image.get_frect(topleft = pos)
+        self.old_rect = self.rect.copy()
+        self.z = Z_LAYERS['Main']
+        self.player = player
 
 class Player(pygame.sprite.Sprite):
     def __init__(self, pos, groups, collision_sprites, frames):
