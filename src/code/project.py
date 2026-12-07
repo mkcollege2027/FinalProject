@@ -15,8 +15,12 @@ class Game:
 
     def import_assets(self):
         self.level_frames = {
-            'player' : import_sub_folders('..', 'graphics', 'Warrior')
+            'player' : import_sub_folders('..', 'graphics', 'Warrior'),
+            'boar' : import_folder('..', 'graphics', 'Enemies', 'Boar', 'Idle'),
+            'bee' : import_sub_folders('..', 'graphics', 'Enemies', 'Bee', 'Fly'),
+            'snail' : import_sub_folders('..', 'graphics', 'Enemies', 'Snail', 'Walk')
         }
+        
         self.helicopter_image = pygame.image.load(
         join('..', 'graphics', 'Assets', 'Helicopter.png')).convert_alpha()
 
@@ -46,6 +50,8 @@ class Level:
         # groups
         self.all_sprites = AllSprites()
         self.collision_sprites = pygame.sprite.Group()
+        self.damage_sprites = pygame.sprite.Group()
+        self.boar_sprites = pygame.sprite.Group()
 
         self.setup(tmx_map, level_frames)
 
@@ -127,6 +133,12 @@ class Level:
                 speed = obj.properties['speed']
                 MovingSprite((self.all_sprites, self.collision_sprites), start_pos, end_pos, move_dir, speed, self.helicopter_image)
 
+        # enemies
+        for obj in tmx_map.get_layer_by_name('Enemies'):
+            if obj.name == 'Boar':
+                Boar((obj.x * self.scale_factor, obj.y * self.scale_factor), level_frames['boar'], (self.all_sprites, self.damage_sprites,self.boar_sprites), self.collision_sprites)
+                print("Creating boar!")
+
     def run(self, dt):
         self.all_sprites.update(dt)
         self.display_surface.fill('sky blue')
@@ -156,6 +168,9 @@ class AllSprites(pygame.sprite.Group):
         for sprite in sorted(self, key = lambda sprite: sprite.z):
             offset_pos = sprite.rect.topleft + self.offset
             self.display_surface.blit(sprite.image, offset_pos)
+
+            if isinstance(sprite, Boar):
+                pygame.draw.rect(self.display_surface, 'red', (*offset_pos, sprite.rect.width, sprite.rect.height), 3)
 
 class Sprite(pygame.sprite.Sprite):
     scale_image = True
@@ -235,6 +250,27 @@ class MovingSprite(Sprite):
         self.old_rect = self.rect.copy()
         self.rect.topleft += self.direction * self.speed * dt
         self.check_border()
+
+class Boar(pygame.sprite.Sprite):
+    def __init__(self, pos, frames, groups, collision_sprites):
+        super().__init__(groups)
+        self.frames, self.frame_index = frames, 0
+
+        # scaling
+        self.image = self.frames[self.frame_index]
+        original_width, original_height = self.image.get_size()
+
+        scale = 150 / original_height
+        new_size = (int(original_width * scale), 150)
+
+        self.frames = [
+            pygame.transform.scale(frame, new_size)
+            for frame in self.frames
+        ]
+
+        self.image = self.frames[self.frame_index]
+        self.rect = self.image.get_frect(bottomleft = pos)
+        self.z = Z_LAYERS['Main']
 
 class Player(pygame.sprite.Sprite):
     def __init__(self, pos, groups, collision_sprites, frames):
