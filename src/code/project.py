@@ -15,7 +15,7 @@ class Game:
 
     def import_assets(self):
         self.level_frames = {
-            'player' : import_sub_folders('..', 'graphics', 'Character')
+            'player' : import_sub_folders('..', 'graphics', 'Warrior')
         }
         #print(self.level_frames['player'])
 
@@ -242,12 +242,12 @@ class Player(pygame.sprite.Sprite):
         self.state, self.facing_right = 'Idle', True
         self.og_image = self.frames[self.state][self.frame_index]
         #self.og_image = pygame.image.load(join('..', 'graphics', 'Character', 'Idle', '0.png')).convert_alpha()
-        self.image = pygame.transform.scale(self.og_image, (200, 250))
+        self.image = self.scale_image(self.og_image)
         
 
         # rects
         self.rect = self.image.get_frect(topleft = pos)
-        self.hitbox_rect = self.rect.inflate(-130, -92)
+        self.hitbox_rect = self.rect.inflate(-100, 0)
         self.old_rect = self.hitbox_rect.copy()
 
     # movement
@@ -275,8 +275,10 @@ class Player(pygame.sprite.Sprite):
         if not self.timers['wall jump'].active:
             if keys[pygame.K_RIGHT]:
                 input_vector.x += 1
+                self.facing_right = True
             if keys[pygame.K_LEFT]:
                 input_vector.x -= 1
+                self.facing_right = False
 
             self.direction.x = input_vector.normalize().x if input_vector else input_vector.x
 
@@ -355,10 +357,28 @@ class Player(pygame.sprite.Sprite):
         for timer in self.timers.values():
             timer.update()
 
+    def scale_image(self, image):
+        original_width, original_height = image.get_size()
+
+        scale = 150 / original_height
+        new_size = (int(original_width * scale), 150)
+
+        return pygame.transform.scale(image, new_size)
+
     def animate(self, dt):
         self.frame_index += ANIMATION_SPEED * dt
         self.og_image = self.frames[self.state][int(self.frame_index % len(self.frames[self.state]))]
-        self.image = pygame.transform.scale(self.og_image, (200, 250))
+        self.image = self.scale_image(self.og_image)
+        self.image = self.image if self.facing_right else pygame.transform.flip(self.image, True, False)
+
+    def get_state(self):
+        if self.on_surface['floor']:
+            self.state = 'Idle' if self.direction.x == 0 else 'Run'
+        else:
+            if any((self.on_surface['left'], self.on_surface['right'])):
+                self.state = 'WallSlide'
+            else:
+                self.state = 'Jump' if self.direction.y < 0 else 'Fall'
 
     def update(self, dt):
         self.old_rect = self.hitbox_rect.copy()
@@ -369,6 +389,7 @@ class Player(pygame.sprite.Sprite):
         self.platform_move(dt)
         self.check_contact()
 
+        self.get_state()
         self.animate(dt)
 
 if __name__ == '__main__':
