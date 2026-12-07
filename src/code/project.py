@@ -247,7 +247,14 @@ class Player(pygame.sprite.Sprite):
 
         # rects
         self.rect = self.image.get_frect(topleft = pos)
-        self.hitbox_rect = self.rect.inflate(-100, 0)
+        self.hitbox_rect = self.rect.copy()
+        self.hitbox_rect.width -= 120
+        self.hitbox_rect.height -= 40
+
+        self.hitbox_rect.centerx = self.rect.centerx
+        self.hitbox_rect.bottom = self.rect.bottom
+        #self.hitbox_rect = self.rect.inflate(-120, -80)
+        #self.hitbox_rect.bottom = self.rect.bottom
         self.old_rect = self.hitbox_rect.copy()
 
     # movement
@@ -256,6 +263,7 @@ class Player(pygame.sprite.Sprite):
         self.gravity = 3100
         self.jump = False
         self.jump_height = 1100
+        self.attacking = False
 
     # collision
         self.collision_sprites = collision_sprites
@@ -265,7 +273,8 @@ class Player(pygame.sprite.Sprite):
         # timer
         self.timers = {
             'wall jump': Timer(400),
-            'wall slide block': Timer(250)
+            'wall slide block': Timer(250),
+            'attack block' : Timer(500)
         }
 
     def input(self):
@@ -273,17 +282,28 @@ class Player(pygame.sprite.Sprite):
         input_vector = vector(0, 0)
 
         if not self.timers['wall jump'].active:
+
             if keys[pygame.K_RIGHT]:
                 input_vector.x += 1
                 self.facing_right = True
+
             if keys[pygame.K_LEFT]:
                 input_vector.x -= 1
                 self.facing_right = False
+
+            if keys[pygame.K_x]:
+                self.attack()
 
             self.direction.x = input_vector.normalize().x if input_vector else input_vector.x
 
         if keys[pygame.K_SPACE]:
             self.jump = True
+
+    def attack(self):
+        if not self.timers['attack block'].active:
+            self.attacking = True
+            self.frame_index = 0
+            self.timers['attack block'].activate()
 
     def move(self, dt):
         # horizontal
@@ -310,7 +330,7 @@ class Player(pygame.sprite.Sprite):
             self.jump = False
 
         self.collision('vertical')
-        self.rect.center = self.hitbox_rect.center
+        self.rect.midbottom = self.hitbox_rect.midbottom
 
     def platform_move(self, dt):
         if self.platform:
@@ -360,20 +380,29 @@ class Player(pygame.sprite.Sprite):
     def scale_image(self, image):
         original_width, original_height = image.get_size()
 
-        scale = 150 / original_height
-        new_size = (int(original_width * scale), 150)
+        scale = 200 / original_height
+        new_size = (int(original_width * scale), 200)
 
         return pygame.transform.scale(image, new_size)
 
     def animate(self, dt):
-        self.frame_index += ANIMATION_SPEED * dt
+        animation_speed = ANIMATION_SPEED * 2 if self.state == 'Attack' else ANIMATION_SPEED
+        self.frame_index += animation_speed * dt
+        if self.state == 'Attack' and self.frame_index >= len(self.frames[self.state]):
+            self.state = 'Idle'
         self.og_image = self.frames[self.state][int(self.frame_index % len(self.frames[self.state]))]
         self.image = self.scale_image(self.og_image)
         self.image = self.image if self.facing_right else pygame.transform.flip(self.image, True, False)
 
+        if self.attacking and self.frame_index > len(self.frames[self.state]):
+            self.attacking = False
+
     def get_state(self):
         if self.on_surface['floor']:
-            self.state = 'Idle' if self.direction.x == 0 else 'Run'
+            if self.attacking:
+                self.state = 'Attack'
+            else:
+                self.state = 'Idle' if self.direction.x == 0 else 'Run'
         else:
             if any((self.on_surface['left'], self.on_surface['right'])):
                 self.state = 'WallSlide'
