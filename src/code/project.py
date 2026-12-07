@@ -45,38 +45,42 @@ class Level:
             gid: colliders
             for gid, colliders in tmx_map.get_tile_colliders()
             }
-        for layer in ['Distance', 'FarBack', 'Background', 'Midground', 'Opacity1', 'Terrain', 'Foreground', 'Opacity2', 'Collectibles']:
-            for layer in tmx_map.layers:
-                if layer.name == 'Terrain':
-                    for x, y, surf in layer.tiles():
+        layers = ['Distance', 'FarBack', 'Background', 'Midground', 'Opacity1', 'Terrain', 'Foreground', 'Opacity2', 'Collectibles']
+        for layer_name in layers:
+            layer = tmx_map.get_layer_by_name(layer_name)
 
-                        # Draw tile normally
-                        pos = (x * TILE_SIZE, y * TILE_SIZE)
-                        Sprite(pos, surf, (self.all_sprites,))
+            for x, y, surf in layer.tiles():
+                # Draw tile normally
+                pos = (x * TILE_SIZE, y * TILE_SIZE)
+                if layer.opacity < 1:
+                    surf = surf.copy()
+                    surf.set_alpha(int(layer.opacity * 255))
+                Sprite(pos, surf, (self.all_sprites,))
 
-                        # Get custom collision objects
-                        gid = layer.data[y][x]
-                        colliders = tile_colliders.get(gid, [])
+                # Get custom collision objects
+                if layer_name == 'Terrain':
+                    gid = layer.data[y][x]
+                    colliders = tile_colliders.get(gid, [])
                         
 
-                        if colliders:
-                            for collider in colliders:
-                                collision_rect = pygame.FRect(
-                                    pos[0] + collider.x * self.scale_factor,
-                                    pos[1] + collider.y * self.scale_factor,
-                                    collider.width * self.scale_factor,
-                                    collider.height * self.scale_factor
-                                )
+                    if colliders:
+                        for collider in colliders:
+                            collision_rect = pygame.FRect(
+                                pos[0] + collider.x * self.scale_factor,
+                                pos[1] + collider.y * self.scale_factor,
+                                collider.width * self.scale_factor,
+                                collider.height * self.scale_factor
+                            )
 
-                                CollisionSprite(
-                                    collision_rect,
-                                    (self.collision_sprites,)
-                                )
-                        else:
                             CollisionSprite(
-                                (*pos, TILE_SIZE, TILE_SIZE),
+                                collision_rect,
                                 (self.collision_sprites,)
                             )
+                    else:
+                        CollisionSprite(
+                            (*pos, TILE_SIZE, TILE_SIZE),
+                            (self.collision_sprites,)
+                        )
 
         # objects
         for obj in tmx_map.get_layer_by_name('Objects'):
