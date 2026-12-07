@@ -312,7 +312,7 @@ class Boar(pygame.sprite.Sprite):
             self.direction *= -1
 
 class Bee(pygame.sprite.Sprite):
-    def __init__(self, pos, frames, groups, Reversed):
+    def __init__(self, pos, frames, groups, Reversed, player):
         super().__init__(groups)
 
         if Reversed:
@@ -345,6 +345,70 @@ class Bee(pygame.sprite.Sprite):
         self.old_rect = self.rect.copy()
         self.z = Z_LAYERS['Main']
         self.player = player
+        self.Reversed = Reversed
+        self.speed = 250
+        self.detection_range = 400
+        self.attack_range = 65
+        self.attacking = False
+        self.attack_timer = Timer(3000)
+
+    def state_management(self):
+        pass
+
+    def update(self, dt):
+    # Update attack timer
+        self.attack_timer.update()
+
+    # Find direction to player
+        direction = vector(self.player.hitbox_rect.center) - vector(self.rect.center)
+        distance = direction.length()
+
+        # Check if player is within detection range
+        if distance < self.detection_range and not self.attacking:
+
+            # Move towards player
+            if distance > 0:
+                direction = direction.normalize()
+                self.rect.center += direction * self.speed * dt
+
+        # Start attack when close enough
+        if distance < self.attack_range and not self.attacking and not self.attack_timer.active:
+            self.attacking = True
+            self.state = 'Attack'
+            self.frame_index = 0
+
+        # Flying animation
+        if not self.attacking:
+            self.state = 'Fly'
+            self.frame_index += ANIMATION_SPEED * dt
+            self.image = self.frames['Fly'][
+                int(self.frame_index % len(self.frames['Fly']))
+            ]
+
+        # Attack animation
+        else:
+            self.frame_index += ANIMATION_SPEED * dt
+
+            if self.frame_index >= len(self.frames['Attack']):
+                self.attacking = False
+                self.state = 'Fly'
+                self.frame_index = 0
+                self.attack_timer.activate()
+
+            else:
+                self.image = self.frames['Attack'][int(self.frame_index)]
+
+        # Face the player
+        if direction.x > 0:
+            facing_right = True
+        elif direction.x < 0:
+            facing_right = False
+        else:
+            facing_right = self.Reversed
+
+        # Flip depending on original sprite direction
+        if facing_right != self.Reversed:
+            self.image = pygame.transform.flip(self.image, True, False)
 
 class Player(pygame.sprite.Sprite):
     def __init__(self, pos, groups, collision_sprites, frames):
