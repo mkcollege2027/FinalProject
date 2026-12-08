@@ -133,6 +133,12 @@ class Level:
 
         # groups
         self.all_sprites = AllSprites()
+        # Camera boundaries (based on map size)
+        self.all_sprites.camera_min_x = 0
+        self.all_sprites.camera_min_y = 0
+
+        self.all_sprites.camera_max_x = max(0, tmx_map.width * TILE_SIZE - WINDOW_WIDTH)
+        self.all_sprites.camera_max_y = max(0, tmx_map.height * TILE_SIZE - WINDOW_HEIGHT)
         self.collision_sprites = pygame.sprite.Group()
         self.damage_sprites = pygame.sprite.Group()
         self.boar_sprites = pygame.sprite.Group()
@@ -287,17 +293,34 @@ class AllSprites(pygame.sprite.Group):
         self.offset = vector()
 
     def draw(self, target_pos):
-        self.offset.x = -(target_pos[0] - WINDOW_WIDTH / 2)
-        self.offset.y = -(target_pos[1] - WINDOW_HEIGHT / 2)
-        for sprite in sorted(self, key = lambda sprite: sprite.z):
+        # Calculate camera position
+        camera_x = target_pos[0] - WINDOW_WIDTH / 2
+        camera_y = target_pos[1] - WINDOW_HEIGHT / 2
+
+        # Keep camera within boundaries
+        camera_x = max(self.camera_min_x, min(camera_x, self.camera_max_x))
+        camera_y = max(self.camera_min_y, min(camera_y, self.camera_max_y))
+
+        # Set camera offset
+        self.offset.x = -camera_x
+        self.offset.y = -camera_y
+
+        for sprite in sorted(self, key=lambda sprite: sprite.z):
             offset_pos = sprite.rect.topleft + self.offset
+
             if hasattr(sprite, 'blend_mode'):
-                self.display_surface.blit(sprite.image, offset_pos, special_flags=pygame.BLEND_RGB_MULT)
+                self.display_surface.blit(
+                    sprite.image, offset_pos,
+                    special_flags=pygame.BLEND_RGB_MULT
+                )
             else:
                 self.display_surface.blit(sprite.image, offset_pos)
 
             if isinstance(sprite, Boar):
-                pygame.draw.rect(self.display_surface, 'red', (*offset_pos, sprite.rect.width, sprite.rect.height), 3)
+                pygame.draw.rect(
+                    self.display_surface, 'red',
+                    (*offset_pos, sprite.rect.width, sprite.rect.height), 3
+                )
 
 class Sprite(pygame.sprite.Sprite):
     scale_image = True
@@ -337,7 +360,6 @@ class Heart(AnimatedSprite):
         ]
         super().__init__(pos, scaled_frames, groups)
 
-
 class Item(AnimatedSprite):
     def __init__(self, item_type, pos, frames, groups, data):
 
@@ -355,13 +377,10 @@ class Item(AnimatedSprite):
         self.hitbox = self.rect.inflate(-30, -30)
 
     def activate(self):
-        print("Collected item:", self.item_type)
         if self.item_type == 'coin':
             self.data.coins += 1
-            print("Coins:", self.data.coins)
         if self.item_type == 'Health':
             self.data.health += 1
-            print("Health:", self.data.health)
 
 class ParticleEffectSprite(AnimatedSprite):
     def __init__(self, pos, frames, groups):
@@ -670,6 +689,7 @@ class Player(pygame.sprite.Sprite):
         # image
         self.frames, self.frame_index = frames, 0
         self.state, self.facing_right = 'Idle', True
+        self.dying = False
         self.og_image = self.frames[self.state][self.frame_index]
         #self.og_image = pygame.image.load(join('..', 'graphics', 'Character', 'Idle', '0.png')).convert_alpha()
         self.image = self.scale_image(self.og_image)
@@ -818,6 +838,18 @@ class Player(pygame.sprite.Sprite):
 
     def animate(self, dt):
 
+        # Death animation
+        if self.dying:
+            self.frame_index += ANIMATION_SPEED * dt
+
+            if self.frame_index >= len(self.frames['Dead']):
+                self.frame_index = len(self.frames['Dead']) - 1
+
+            self.og_image = self.frames['Dead'][int(self.frame_index)]
+            self.image = self.scale_image(self.og_image)
+            self.image = self.image if self.facing_right else pygame.transform.flip(self.image, True, False)
+            return
+
         if self.timers['hit'].active:
             self.flicker(dt)
             return
@@ -849,8 +881,17 @@ class Player(pygame.sprite.Sprite):
                     self.state = 'Jump' if self.direction.y < 0 else 'Fall'
 
     def get_damage(self):
-        if not self.timers['hit'].active:
+        if not self.timers['hit'].active and not self.dying:
             self.data.health -= 1
+
+            if self.data.health <= 0:
+                self.data.health = 0
+                self.dying = True
+                self.state = 'Dead'
+                self.frame_index = 0
+                self.attacking = False
+                return
+
             self.timers['hit'].activate()
             self.frame_index = 0
             self.state = 'Damage'
@@ -869,6 +910,11 @@ class Player(pygame.sprite.Sprite):
     def update(self, dt):
         self.old_rect = self.hitbox_rect.copy()
         self.update_timers()
+
+        # If dead, only play death animation
+        if self.dying:
+            self.animate(dt)
+            return
 
         self.input()
         self.move(dt)
