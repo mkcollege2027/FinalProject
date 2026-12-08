@@ -189,6 +189,7 @@ class Level:
         self.display_surface = pygame.display.get_surface()
         self.helicopter_image = helicopter_image
         self.data = data
+        self.map_bottom = tmx_map.height * TILE_SIZE
 
          # Scaling
         self.scale_factor = TILE_SIZE / tmx_map.tilewidth
@@ -272,6 +273,7 @@ class Level:
                     groups = self.all_sprites,
                     collision_sprites = self.collision_sprites,
                     frames = level_frames['player'], data = self.data)
+                self.player.map_bottom = self.map_bottom
             else:
                 pass
 
@@ -784,6 +786,7 @@ class Player(pygame.sprite.Sprite):
         super().__init__(groups)
         self.z = Z_LAYERS['Main']
         self.data = data
+        self.map_bottom = None
 
         # image
         self.frames, self.frame_index = frames, 0
@@ -1021,6 +1024,15 @@ class Player(pygame.sprite.Sprite):
         self.move(dt)
         self.platform_move(dt)
         self.check_contact()
+
+        # Die if player falls off the map
+        if self.map_bottom is not None and self.hitbox_rect.top > self.map_bottom + 200:
+            self.dying = True
+            self.state = 'Dead'
+            self.frame_index = 0
+            self.attacking = False
+            self.animate(dt)
+            return
 
         self.get_state()
         self.animate(dt)
