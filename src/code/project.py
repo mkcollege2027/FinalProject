@@ -51,6 +51,18 @@ class Game:
         self.helicopter_image = pygame.transform.scale(
         self.helicopter_image, (200, 50))
 
+    def restart_game(self):
+        self.data = Data()
+        self.level = Level(
+            self.tmx_maps[0],
+            self.level_frames,
+            self.helicopter_image,
+            self.data
+        )
+        self.ui = UI(self.font, self.ui_frames, self.data, self.level_frames['items'])
+
+        self.death_fade = 0
+
     def run(self):
         while True:
             dt = self.clock.tick() / 1000
@@ -60,9 +72,12 @@ class Game:
                     pygame.quit()
                     sys.exit()
 
-                if self.start_screen:
-                    if event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN:
+                if event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN:
+                    if self.start_screen:
                         self.start_screen = False
+
+                    elif self.level.player.dying and self.level.player.death_animation_finished:
+                        self.restart_game()
 
             if self.start_screen:
                 self.display_surface.fill('black')
@@ -112,9 +127,18 @@ class Game:
                             'You Died', True, 'white'
                         )
                         death_rect = death_text.get_rect(
-                            center=(WINDOW_WIDTH / 2, WINDOW_HEIGHT / 2)
+                            center=(WINDOW_WIDTH / 2, WINDOW_HEIGHT / 2 - 60)
                         )
+
+                        restart_text = self.font.render(
+                            'PRESS ENTER TO RESTART', True, 'white'
+                        )
+                        restart_rect = restart_text.get_rect(
+                            center=(WINDOW_WIDTH / 2, WINDOW_HEIGHT / 2 + 60)
+                        )
+
                         self.display_surface.blit(death_text, death_rect)
+                        self.display_surface.blit(restart_text, restart_rect)
 
             pygame.display.update()
 
@@ -321,7 +345,7 @@ class Level:
             if item.hitbox.colliderect(self.player.hitbox_rect):
 
                 # Chest requires key
-                if item.item_type == 'chest' and not self.data.has_key:
+                if item.item_type == 'Chest' and not self.data.has_key:
                     continue
 
                 item.activate()
@@ -463,10 +487,10 @@ class Item(AnimatedSprite):
         if self.item_type == 'key':
             self.data.has_key = True
 
-        if self.item_type == 'chest':
+        if self.item_type == 'Chest':
             if self.data.has_key:
                 self.data.has_key = False
-                self.data.coins += 1000
+                self.data.coins += 1,000,000
 
 class ParticleEffectSprite(AnimatedSprite):
     def __init__(self, pos, frames, groups):
