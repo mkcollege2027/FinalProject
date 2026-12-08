@@ -141,6 +141,7 @@ class Data:
     def __init__(self):
         self.coins = 0
         self._health = 5
+        self.has_key = False
 
     @property
     def health(self):
@@ -284,16 +285,31 @@ class Level:
     def item_collision(self):
         for item in self.item_sprites:
             if item.hitbox.colliderect(self.player.hitbox_rect):
+
+                # Chest requires key
+                if item.item_type == 'chest' and not self.data.has_key:
+                    continue
+
                 item.activate()
                 ParticleEffectSprite(item.rect.center, self.particle_frames['Collect'], self.all_sprites)
                 item.kill()
 
     def attack_collision(self):
         for target in self.boar_sprites.sprites() + self.bee_sprites.sprites():
-            facing_target = self.player.rect.centerx < target.rect.centerx and self.player.facing_right or \
-                            self.player.rect.centerx > target.rect.centerx and not self.player.facing_right
+
+            facing_target = (
+                self.player.rect.centerx < target.rect.centerx and self.player.facing_right
+            ) or (
+                self.player.rect.centerx > target.rect.centerx and not self.player.facing_right
+            )
+
             if target.rect.colliderect(self.player.rect) and self.player.attacking and facing_target:
-                    pass
+
+                if not target.dying:
+                    target.dying = True
+                    target.frame_index = 0
+
+
 
     def run(self, dt):
         self.all_sprites.update(dt)
@@ -410,6 +426,13 @@ class Item(AnimatedSprite):
             self.data.coins += 1
         if self.item_type == 'Health':
             self.data.health += 1
+        if self.item_type == 'key':
+            self.data.has_key = True
+
+        if self.item_type == 'chest':
+            if self.data.has_key:
+                self.data.has_key = False
+                self.data.coins += 1000
 
 class ParticleEffectSprite(AnimatedSprite):
     def __init__(self, pos, frames, groups):
@@ -624,6 +647,7 @@ class Bee(pygame.sprite.Sprite):
 
         self.frame_index = 0
         self.state = 'Fly'
+        self.dying = False
 
         # scaling
         original_image = self.frames[self.state][self.frame_index]
@@ -654,6 +678,20 @@ class Bee(pygame.sprite.Sprite):
         pass
 
     def update(self, dt):
+    # Death animation
+        if self.dying:
+            self.frame_index += ANIMATION_SPEED * dt
+
+            if self.frame_index >= len(self.frames['Hit']):
+                self.kill()
+                return
+
+            self.image = self.frames['Hit'][int(self.frame_index)]
+
+            if self.Reversed:
+                self.image = pygame.transform.flip(self.image, True, False)
+
+            return
     # Update attack timer
         self.attack_timer.update()
 
