@@ -19,7 +19,7 @@ class Game:
             'player' : import_sub_folders('..', 'graphics', 'Warrior'),
             'boar' : import_sub_folders('..', 'graphics', 'Enemies', 'Boar'),
             'bee' : import_sub_folders('..', 'graphics', 'Enemies', 'Bee'),
-            'snail' : import_sub_folders('..', 'graphics', 'Enemies', 'Snail')
+            'items' : import_sub_folders('..', 'graphics', 'Items')
         }
         
         self.helicopter_image = pygame.image.load(
@@ -53,6 +53,7 @@ class Level:
         self.collision_sprites = pygame.sprite.Group()
         self.damage_sprites = pygame.sprite.Group()
         self.boar_sprites = pygame.sprite.Group()
+        self.item_sprites = pygame.sprite.Group()
 
         self.setup(tmx_map, level_frames)
 
@@ -63,7 +64,7 @@ class Level:
             gid: colliders
             for gid, colliders in tmx_map.get_tile_colliders()
             }
-        layers = ['Distance', 'FarBack', 'Background', 'Midground', 'Opacity1', 'Terrain', 'Foreground', 'Opacity2', 'Collectibles']
+        layers = ['Distance', 'FarBack', 'Background', 'Midground', 'Opacity1', 'Terrain', 'Foreground', 'Opacity2']
         for layer_name in layers:
             layer = tmx_map.get_layer_by_name(layer_name)
 
@@ -73,7 +74,6 @@ class Level:
                 if layer.opacity < 1:
                     surf = surf.copy()
                     surf.set_alpha(int(layer.opacity * 255))
-            
                 
                 # Get custom collision objects
                 match layer_name:
@@ -81,7 +81,9 @@ class Level:
                     case 'Foreground' | 'Opacity2' : z = Z_LAYERS['Foreground']
                     case __: z = Z_LAYERS['Main']
 
-                Sprite(pos, surf, (self.all_sprites,), z)
+                sprite = Sprite(pos, surf, (self.all_sprites,), z)
+                if layer.name == 'Opacity1':
+                    sprite.blend_mode = True
 
                 match layer_name:
                     case 'Terrain':
@@ -141,9 +143,27 @@ class Level:
             if obj.name == 'Bee':
                 Bee((obj.x * self.scale_factor, obj.y * self.scale_factor), level_frames['bee'], (self.all_sprites, self.damage_sprites,self.boar_sprites), obj.properties['Reversed'], self.player)
 
+
+        # items
+        for obj in tmx_map.get_layer_by_name('Items'):
+            Item(obj.name, (obj.x * self.scale_factor, obj.y * self.scale_factor), level_frames['items'], (self.all_sprites, self.item_sprites))
+
+    def hit_collision(self):
+        for sprite in self.damage_sprites:
+            if sprite.rect.colliderect(self.player.hitbox_rect):
+                print('player damage')
+
+
+    def item_collision(self):
+        if self.item_sprites:
+            item_sprites = pygame.sprite.spritecollide(self.player, self.item_sprites, True)
+            if item_sprites:
+                print('item collision')
+
     def run(self, dt):
         self.all_sprites.update(dt)
         self.display_surface.fill('sky blue')
+        self.item_collision()
         self.all_sprites.draw(self.player.hitbox_rect.center)
 
         # hitbox visuals
@@ -169,7 +189,10 @@ class AllSprites(pygame.sprite.Group):
         self.offset.y = -(target_pos[1] - WINDOW_HEIGHT / 2)
         for sprite in sorted(self, key = lambda sprite: sprite.z):
             offset_pos = sprite.rect.topleft + self.offset
-            self.display_surface.blit(sprite.image, offset_pos)
+            if hasattr(sprite, 'blend_mode'):
+                self.display_surface.blit(sprite.image, offset_pos, special_flags=pygame.BLEND_RGB_MULT)
+            else:
+                self.display_surface.blit(sprite.image, offset_pos)
 
             if isinstance(sprite, Boar):
                 pygame.draw.rect(self.display_surface, 'red', (*offset_pos, sprite.rect.width, sprite.rect.height), 3)
@@ -203,6 +226,21 @@ class AnimatedSprite(Sprite):
 
     def update(self, dt):
         self.animate(dt)
+
+class Item(AnimatedSprite):
+    def __init__(self, item_type, pos, frames, groups):
+
+        scaled_frames = []
+
+        for frame in frames[item_type]:
+            width, height = frame.get_size()
+            scale = 0.3  # Adjust this value to change item size
+            new_size = (int(width * scale), int(height * scale))
+            scaled_frames.append(pygame.transform.scale(frame, new_size))
+
+        self.item_type = item_type
+
+        super().__init__(pos, scaled_frames, groups)
 
 class CollisionSprite(pygame.sprite.Sprite):
     def __init__(self, rect, groups):
@@ -295,7 +333,7 @@ class Boar(pygame.sprite.Sprite):
         self.detection_range = 450
         self.charge_speed = 450
         self.attacking = False
-        self.charge_timer = Timer(3000)
+        self.charge_timer = Timer(2000)
         self.charge_duration = 1
         self.charge_time = 0
         self.dying = False
