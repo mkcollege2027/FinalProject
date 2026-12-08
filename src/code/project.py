@@ -15,6 +15,11 @@ class Game:
         self.display_surface = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
         pygame.display.set_caption('Kings Coin')
         self.clock = pygame.time.Clock()
+        self.death_fade = 0
+        self.death_fade_speed = 150
+        self.death_font = pygame.font.Font(
+            join('..', 'graphics', 'UI', 'ScrollPixel.ttf'), 100
+)
 
         self.tmx_maps = {0: load_pygame(join('..', 'data', 'tmx', 'basic.tmx'), invert_y=False)}
         self.import_assets()
@@ -48,6 +53,7 @@ class Game:
     def run(self):
         while True:
             dt = self.clock.tick() / 1000
+
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     pygame.quit()
@@ -55,6 +61,29 @@ class Game:
 
             self.level.run(dt)
             self.ui.update(dt)
+
+            # Death screen
+            if self.level.player.dying and self.level.player.death_animation_finished:
+                self.death_fade = min(
+                    255, self.death_fade + self.death_fade_speed * dt
+                )
+
+                fade_surface = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT))
+                fade_surface.fill('black')
+                fade_surface.set_alpha(int(self.death_fade))
+
+                self.display_surface.blit(fade_surface, (0, 0))
+
+                # Display text after screen is completely black
+                if self.death_fade >= 255:
+                    death_text = self.death_font.render(
+                        'You Died', True, 'white'
+                    )
+                    death_rect = death_text.get_rect(
+                        center=(WINDOW_WIDTH / 2, WINDOW_HEIGHT / 2)
+                    )
+                    self.display_surface.blit(death_text, death_rect)
+
             pygame.display.update()
 
 class UI:
@@ -690,6 +719,7 @@ class Player(pygame.sprite.Sprite):
         self.frames, self.frame_index = frames, 0
         self.state, self.facing_right = 'Idle', True
         self.dying = False
+        self.death_animation_finished = False
         self.og_image = self.frames[self.state][self.frame_index]
         #self.og_image = pygame.image.load(join('..', 'graphics', 'Character', 'Idle', '0.png')).convert_alpha()
         self.image = self.scale_image(self.og_image)
@@ -844,6 +874,7 @@ class Player(pygame.sprite.Sprite):
 
             if self.frame_index >= len(self.frames['Dead']):
                 self.frame_index = len(self.frames['Dead']) - 1
+                self.death_animation_finished = True
 
             self.og_image = self.frames['Dead'][int(self.frame_index)]
             self.image = self.scale_image(self.og_image)
