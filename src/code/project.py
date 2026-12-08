@@ -16,9 +16,10 @@ class Game:
         pygame.display.set_caption('Woodland Forager')
         self.clock = pygame.time.Clock()
 
+        self.data = Data()
         self.tmx_maps = {0: load_pygame(join('..', 'data', 'tmx', 'basic.tmx'), invert_y=False)}
         self.import_assets()
-        self.level = Level(self.tmx_maps[0], self.level_frames, self.helicopter_image)
+        self.level = Level(self.tmx_maps[0], self.level_frames, self.helicopter_image, self.data)
 
     def import_assets(self):
         self.level_frames = {
@@ -47,10 +48,16 @@ class Game:
 
             pygame.display.update()
 
+class Data:
+    def __init__(self):
+        self.coins = 0
+        self.health = 5
+
 class Level:
-    def __init__(self, tmx_map, level_frames, helicopter_image):
+    def __init__(self, tmx_map, level_frames, helicopter_image, data):
         self.display_surface = pygame.display.get_surface()
         self.helicopter_image = helicopter_image
+        self.data = data
 
          # Scaling
         self.scale_factor = TILE_SIZE / tmx_map.tilewidth
@@ -127,7 +134,7 @@ class Level:
                     pos = (obj.x * self.scale_factor, obj.y * self.scale_factor - 300),
                     groups = self.all_sprites,
                     collision_sprites = self.collision_sprites,
-                    frames = level_frames['player'])
+                    frames = level_frames['player'], data = self.data)
             else:
                 pass
 
@@ -156,7 +163,7 @@ class Level:
 
         # items
         for obj in tmx_map.get_layer_by_name('Items'):
-            Item(obj.name, (obj.x * self.scale_factor, obj.y * self.scale_factor), level_frames['items'], (self.all_sprites, self.item_sprites))
+            Item(obj.name, (obj.x * self.scale_factor, obj.y * self.scale_factor), level_frames['items'], (self.all_sprites, self.item_sprites), self.data)
 
     def hit_collision(self):
         for sprite in self.damage_sprites:
@@ -173,11 +180,8 @@ class Level:
     def item_collision(self):
         for item in self.item_sprites:
             if item.hitbox.colliderect(self.player.hitbox_rect):
-                ParticleEffectSprite(
-                    item.rect.center,
-                    self.particle_frames['Collect'],
-                    self.all_sprites
-                )
+                item.activate()
+                ParticleEffectSprite(item.rect.center, self.particle_frames['Collect'], self.all_sprites)
                 item.kill()
 
     def attack_collision(self):
@@ -257,7 +261,7 @@ class AnimatedSprite(Sprite):
         self.animate(dt)
 
 class Item(AnimatedSprite):
-    def __init__(self, item_type, pos, frames, groups):
+    def __init__(self, item_type, pos, frames, groups, data):
 
         scaled_frames = []
 
@@ -267,10 +271,19 @@ class Item(AnimatedSprite):
             new_size = (int(width * scale), int(height * scale))
             scaled_frames.append(pygame.transform.scale(frame, new_size))
 
-        self.item_type = item_type
-
         super().__init__(pos, scaled_frames, groups)
+        self.item_type = item_type
+        self.data = data
         self.hitbox = self.rect.inflate(-30, -30)
+
+    def activate(self):
+        print("Collected item:", self.item_type)
+        if self.item_type == 'coin':
+            self.data.coins += 1
+            print("Coins:", self.data.coins)
+        if self.item_type == 'Health':
+            self.data.health += 1
+            print("Health:", self.data.health)
 
 class ParticleEffectSprite(AnimatedSprite):
     def __init__(self, pos, frames, groups):
@@ -416,13 +429,25 @@ class Boar(pygame.sprite.Sprite):
         # Charging
         if self.attacking:
             self.charge_time += dt
-            self.rect.x += self.direction * self.charge_speed * dt
 
-            if self.rect.colliderect(self.player.hitbox_rect):
-                self.player.get_damage()
+            # Check for a ledge ahead
+            if self.direction > 0:
+                floor_rect = pygame.FRect(self.rect.right + 1, self.rect.bottom, 2, 5)
+            else:
+                floor_rect = pygame.FRect(self.rect.left - 3, self.rect.bottom, 2, 5)
 
-            # Stop charging after duration
-            elif self.charge_time >= self.charge_duration:
+            # Stop charging if there is no ground ahead
+            if floor_rect.collidelist(self.collision_rects) < 0:
+                self.attacking = False
+                self.state = 'Walk'
+                self.frame_index = 0
+                self.charge_timer.activate()
+                self.direction *= -1
+
+            else:
+                self.rect.x += self.direction * self.charge_speed * dt
+
+            if self.charge_time >= self.charge_duration and self.attacking:
                 self.attacking = False
                 self.state = 'Walk'
                 self.frame_index = 0
@@ -558,10 +583,11 @@ class Bee(pygame.sprite.Sprite):
             self.image = pygame.transform.flip(self.image, True, False)
 
 class Player(pygame.sprite.Sprite):
-    def __init__(self, pos, groups, collision_sprites, frames):
+    def __init__(self, pos, groups, collision_sprites, frames, data):
         # general setup
         super().__init__(groups)
         self.z = Z_LAYERS['Main']
+        self.data = data
 
         # image
         self.frames, self.frame_index = frames, 0
@@ -727,9 +753,7 @@ class Player(pygame.sprite.Sprite):
         self.image = self.image if self.facing_right else pygame.transform.flip(self.image, True, False)
 
         if self.attacking and self.frame_index > len(self.frames[self.state]):
-            self.attacking = False
-
-        
+            self.attacking = False    
 
     def get_state(self):
 
@@ -748,6 +772,7 @@ class Player(pygame.sprite.Sprite):
 
     def get_damage(self):
         if not self.timers['hit'].active:
+            self.data.health -= 1
             self.timers['hit'].activate()
             self.frame_index = 0
             self.state = 'Damage'
