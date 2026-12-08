@@ -1,13 +1,7 @@
 from settings import *
 from pytmx.util_pygame import load_pygame
 from os.path import join
-from random import choice
-
-
-# notes to self :
-# make player able to jump over boar
-# make boar range less sensitive
-# make boar not detect player when behind
+from random import choices
 
 class Game: 
     def __init__(self):
@@ -378,16 +372,16 @@ class Level:
         self.all_sprites.draw(self.player.hitbox_rect.center)
 
         # hitbox visuals
-        for sprite in self.collision_sprites:
-            rect = sprite.rect.copy()
-            rect.topleft += self.all_sprites.offset
+        #for sprite in self.collision_sprites:
+            #rect = sprite.rect.copy()
+            #rect.topleft += self.all_sprites.offset
 
-            pygame.draw.rect(self.display_surface, 'green', rect, 3)
+            #pygame.draw.rect(self.display_surface, 'green', rect, 3)
 
         player_rect = self.player.hitbox_rect.copy()
         player_rect.topleft += self.all_sprites.offset
 
-        pygame.draw.rect(self.display_surface, 'red', player_rect, 3)
+        #pygame.draw.rect(self.display_surface, 'red', player_rect, 3)
 
 class AllSprites(pygame.sprite.Group):
     def __init__(self):
@@ -490,7 +484,7 @@ class Item(AnimatedSprite):
         if self.item_type == 'Chest':
             if self.data.has_key:
                 self.data.has_key = False
-                self.data.coins += 1,000,000
+                self.data.coins += 1000000
 
 class ParticleEffectSprite(AnimatedSprite):
     def __init__(self, pos, frames, groups):
