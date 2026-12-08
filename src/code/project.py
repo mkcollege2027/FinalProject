@@ -298,9 +298,25 @@ class Boar(pygame.sprite.Sprite):
         self.charge_timer = Timer(3000)
         self.charge_duration = 1
         self.charge_time = 0
+        self.dying = False
 
     def update(self, dt):
         self.charge_timer.update()
+
+        # If dying, play Hit animation
+        if self.dying:
+            self.frame_index += ANIMATION_SPEED * dt
+
+            if self.frame_index >= len(self.frames['Hit']):
+                self.kill()
+                return
+
+            self.image = self.frames['Hit'][int(self.frame_index)]
+
+            if self.direction > 0:
+                self.image = pygame.transform.flip(self.image, True, False)
+
+            return
 
         # Find direction and distance to player
         direction_to_player = vector(self.player.hitbox_rect.center) - vector(self.rect.center)
@@ -321,19 +337,18 @@ class Boar(pygame.sprite.Sprite):
             self.charge_time += dt
             self.rect.x += self.direction * self.charge_speed * dt
 
-            # Check for wall
-            if self.direction > 0:
-                wall_rect = pygame.FRect(self.rect.right, self.rect.top + 10, 2, self.rect.height - 20)
-                floor_rect = pygame.FRect(self.rect.right + 1, self.rect.bottom, 2, 2)
-            else:
-                wall_rect = pygame.FRect(self.rect.left - 2, self.rect.top + 10, 2, self.rect.height - 20)
-                floor_rect = pygame.FRect(self.rect.left - 3, self.rect.bottom, 2, 2)
+            # Check collision with player while charging
+            if self.rect.colliderect(self.player.hitbox_rect):
 
-            # Stop charging at a wall, ledge, or after the charge duration
-            if wall_rect.collidelist(self.collision_rects) >= 0 or \
-            floor_rect.collidelist(self.collision_rects) < 0 or \
-            self.charge_time >= self.charge_duration:
+                self.dying = True
+                self.attacking = False
+                self.state = 'Hit'
+                self.frame_index = 0
+                self.image = self.frames['Hit'][0]
+                return
 
+            # Stop charging after duration
+            elif self.charge_time >= self.charge_duration:
                 self.attacking = False
                 self.state = 'Walk'
                 self.frame_index = 0
