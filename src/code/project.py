@@ -13,12 +13,13 @@ class Game:
     def __init__(self):
         pygame.init()
         self.display_surface = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
-        pygame.display.set_caption('Woodland Forager')
+        pygame.display.set_caption('Kings Coin')
         self.clock = pygame.time.Clock()
 
-        self.data = Data()
         self.tmx_maps = {0: load_pygame(join('..', 'data', 'tmx', 'basic.tmx'), invert_y=False)}
         self.import_assets()
+        self.data = Data()
+        self.ui = UI(self.font, self.ui_frames, self.data, self.level_frames['items'])
         self.level = Level(self.tmx_maps[0], self.level_frames, self.helicopter_image, self.data)
 
     def import_assets(self):
@@ -28,6 +29,14 @@ class Game:
             'bee' : import_sub_folders('..', 'graphics', 'Enemies', 'Bee'),
             'items' : import_sub_folders('..', 'graphics', 'Items'),
             'particles' : import_sub_folders('..', 'graphics', 'Particles')
+        }
+
+        self.font = pygame.font.Font(join('..', 'graphics', 'UI', 'ScrollPixel.ttf'), 40)
+
+        self.ui_frames = {
+            'heart' : import_folder('..', 'graphics', 'UI', 'heart'),
+            'coin': import_folder('..', 'graphics', 'UI', 'coin')
+
         }
         
         self.helicopter_image = pygame.image.load(
@@ -45,13 +54,73 @@ class Game:
                     sys.exit()
 
             self.level.run(dt)
-
+            self.ui.update(dt)
             pygame.display.update()
+
+class UI:
+    def __init__(self, font, frames, data, item_frames):
+        self.display_surface = pygame.display.get_surface()
+        self.sprites = pygame.sprite.Group()
+        self.font = font
+        self.data = data
+
+        # health
+        self.heart_frames = frames['heart']
+        self.heart_surf_width = self.heart_frames[0].get_width()
+        self.heart_padding = 20
+        self.hearts = []
+
+        self.update_hearts()
+
+        # coins
+        self.coin_image = pygame.transform.scale(frames['coin'][0], (40, 40))
+        self.coin_rect = self.coin_image.get_rect(topleft=(10, 65))
+
+    def update_hearts(self):
+        health = max(0, self.data.health)
+
+        while len(self.hearts) > health:
+            heart = self.hearts.pop()
+            heart.kill()
+
+        while len(self.hearts) < health:
+            heart_number = len(self.hearts)
+            x = 10 + heart_number * (self.heart_surf_width + self.heart_padding)
+            y = 10
+
+            heart = Heart((x, y), self.heart_frames, self.sprites)
+            self.hearts.append(heart)
+
+    def update(self, dt):
+        self.update_hearts()
+
+        # draw hearts
+        self.sprites.update(dt)
+        self.sprites.draw(self.display_surface)
+
+        # draw coin
+        self.display_surface.blit(self.coin_image, self.coin_rect)
+
+        # draw coin count
+        coin_text = self.font.render(str(self.data.coins), True, 'white')
+        coin_x = self.coin_rect[0] + self.coin_image.get_width() + 10
+        coin_y = self.coin_rect[1]
+
+        self.display_surface.blit(coin_text, (coin_x, coin_y))
 
 class Data:
     def __init__(self):
         self.coins = 0
-        self.health = 5
+        self._health = 5
+
+    @property
+    def health(self):
+        return self._health
+
+    @health.setter
+    def health(self, value):
+        self._health = value
+
 
 class Level:
     def __init__(self, tmx_map, level_frames, helicopter_image, data):
@@ -259,6 +328,15 @@ class AnimatedSprite(Sprite):
 
     def update(self, dt):
         self.animate(dt)
+
+class Heart(AnimatedSprite):
+    def __init__(self, pos, frames, groups):
+        scaled_frames = [
+            pygame.transform.scale(frame, (35, 35))
+            for frame in frames
+        ]
+        super().__init__(pos, scaled_frames, groups)
+
 
 class Item(AnimatedSprite):
     def __init__(self, item_type, pos, frames, groups, data):
