@@ -19,7 +19,8 @@ class Game:
             'player' : import_sub_folders('..', 'graphics', 'Warrior'),
             'boar' : import_sub_folders('..', 'graphics', 'Enemies', 'Boar'),
             'bee' : import_sub_folders('..', 'graphics', 'Enemies', 'Bee'),
-            'items' : import_sub_folders('..', 'graphics', 'Items')
+            'items' : import_sub_folders('..', 'graphics', 'Items'),
+            'particles' : import_sub_folders('..', 'graphics', 'Particles')
         }
         
         self.helicopter_image = pygame.image.load(
@@ -57,6 +58,8 @@ class Level:
 
         self.setup(tmx_map, level_frames)
 
+        self.particle_frames = level_frames['particles']
+
     def setup(self, tmx_map, level_frames):
         # tiles
 
@@ -64,7 +67,7 @@ class Level:
             gid: colliders
             for gid, colliders in tmx_map.get_tile_colliders()
             }
-        layers = ['Distance', 'FarBack', 'Background', 'Midground', 'Opacity1', 'Terrain', 'Foreground', 'Opacity2']
+        layers = ['Distance', 'FarBack', 'Background', 'Midground', 'Opacity1', 'Terrain', 'Foreground', 'Opacity2', 'Opacity3']
         for layer_name in layers:
             layer = tmx_map.get_layer_by_name(layer_name)
 
@@ -77,8 +80,8 @@ class Level:
                 
                 # Get custom collision objects
                 match layer_name:
-                    case 'Background' | 'Distance' | 'FarBack': z = Z_LAYERS['Background']
-                    case 'Foreground' | 'Opacity2' : z = Z_LAYERS['Foreground']
+                    case 'Background' | 'Distance' | 'FarBack' | 'Opacity2': z = Z_LAYERS['Background']
+                    case 'Foreground' | 'Opacity3' : z = Z_LAYERS['Foreground']
                     case __: z = Z_LAYERS['Main']
 
                 sprite = Sprite(pos, surf, (self.all_sprites,), z)
@@ -155,10 +158,14 @@ class Level:
 
 
     def item_collision(self):
-        if self.item_sprites:
-            item_sprites = pygame.sprite.spritecollide(self.player, self.item_sprites, True)
-            if item_sprites:
-                print('item collision')
+        for item in self.item_sprites:
+            if item.hitbox.colliderect(self.player.hitbox_rect):
+                ParticleEffectSprite(
+                    item.rect.center,
+                    self.particle_frames['Collect'],
+                    self.all_sprites
+                )
+                item.kill()
 
     def run(self, dt):
         self.all_sprites.update(dt)
@@ -241,6 +248,21 @@ class Item(AnimatedSprite):
         self.item_type = item_type
 
         super().__init__(pos, scaled_frames, groups)
+        self.hitbox = self.rect.inflate(-30, -30)
+
+class ParticleEffectSprite(AnimatedSprite):
+    def __init__(self, pos, frames, groups):
+        super().__init__(pos, frames, groups, animation_speed = ANIMATION_SPEED * 2)
+        self.rect.center = pos
+        self.z = Z_LAYERS['Foreground']
+
+    def animate(self, dt):
+        self.frame_index += self.animation_speed * dt
+        if self.frame_index < len(self.frames):
+            self.image = self.frames[int(self.frame_index)]
+        else:
+            self.kill()
+
 
 class CollisionSprite(pygame.sprite.Sprite):
     def __init__(self, rect, groups):
