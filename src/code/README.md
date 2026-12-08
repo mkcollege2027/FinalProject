@@ -7,6 +7,9 @@ Demo Video: <https://youtu.be/vMj7gOZfMpw>
 ## GitHub Repository
 GitHub Repo: <https://github.com/mkcollege2027/FinalProject.git>
 
+## Youtube Tutorial
+Tutorial: <https://youtu.be/WViyCAa6yLI?si=yKCLqrVneHTkrT4R>
+
 ## Description
 Kings Coin is a 2D adventure game which has been programmed in Python and Pygame. Within the game, the aim is to explore an area, find coins and treasure and evade enemies. The player can run, jump and fight in order to protect themselves from enemies, for example, boars and bees. Health and coin values are shown on screen, alongside items to collect, treasure chests and a game over and reset function.
 

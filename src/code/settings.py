@@ -3,6 +3,7 @@ from pygame.math import Vector2 as vector
 from pygame.time import get_ticks
 from os import walk
 from os.path import join
+from random import choice
 
 WINDOW_WIDTH, WINDOW_HEIGHT = 1280, 720
 TILE_SIZE = 64
