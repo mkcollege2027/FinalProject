@@ -3,6 +3,12 @@ from pytmx.util_pygame import load_pygame
 from os.path import join
 from random import choice
 
+
+# notes to self :
+# make player able to jump over boar
+# make boar range less sensitive
+# make boar not detect player when behind
+
 class Game: 
     def __init__(self):
         pygame.init()
@@ -54,6 +60,7 @@ class Level:
         self.collision_sprites = pygame.sprite.Group()
         self.damage_sprites = pygame.sprite.Group()
         self.boar_sprites = pygame.sprite.Group()
+        self.bee_sprites = pygame.sprite.Group()
         self.item_sprites = pygame.sprite.Group()
 
         self.setup(tmx_map, level_frames)
@@ -144,7 +151,7 @@ class Level:
             if obj.name == 'Boar':
                 Boar((obj.x * self.scale_factor, obj.y * self.scale_factor), level_frames['boar'], (self.all_sprites, self.damage_sprites,self.boar_sprites), self.collision_sprites, self.player)
             if obj.name == 'Bee':
-                Bee((obj.x * self.scale_factor, obj.y * self.scale_factor), level_frames['bee'], (self.all_sprites, self.damage_sprites,self.boar_sprites), obj.properties['Reversed'], self.player)
+                Bee((obj.x * self.scale_factor, obj.y * self.scale_factor), level_frames['bee'], (self.all_sprites, self.damage_sprites,self.bee_sprites), obj.properties['Reversed'], self.player)
 
 
         # items
@@ -154,8 +161,14 @@ class Level:
     def hit_collision(self):
         for sprite in self.damage_sprites:
             if sprite.rect.colliderect(self.player.hitbox_rect):
-                print('player damage')
 
+                # Bee only damages player during Attack
+                if isinstance(sprite, Bee) and sprite.state == 'Attack':
+                    self.player.get_damage()
+
+                # Boar only damages player while charging
+                elif isinstance(sprite, Boar) and sprite.attacking:
+                    self.player.get_damage()
 
     def item_collision(self):
         for item in self.item_sprites:
@@ -167,10 +180,19 @@ class Level:
                 )
                 item.kill()
 
+    def attack_collision(self):
+        for target in self.boar_sprites.sprites() + self.bee_sprites.sprites():
+            facing_target = self.player.rect.centerx < target.rect.centerx and self.player.facing_right or \
+                            self.player.rect.centerx > target.rect.centerx and not self.player.facing_right
+            if target.rect.colliderect(self.player.rect) and self.player.attacking and facing_target:
+                    pass
+
     def run(self, dt):
         self.all_sprites.update(dt)
         self.display_surface.fill('sky blue')
         self.item_collision()
+        self.attack_collision()
+        self.hit_collision()
         self.all_sprites.draw(self.player.hitbox_rect.center)
 
         # hitbox visuals
@@ -262,7 +284,6 @@ class ParticleEffectSprite(AnimatedSprite):
             self.image = self.frames[int(self.frame_index)]
         else:
             self.kill()
-
 
 class CollisionSprite(pygame.sprite.Sprite):
     def __init__(self, rect, groups):
@@ -397,15 +418,8 @@ class Boar(pygame.sprite.Sprite):
             self.charge_time += dt
             self.rect.x += self.direction * self.charge_speed * dt
 
-            # Check collision with player while charging
             if self.rect.colliderect(self.player.hitbox_rect):
-
-                self.dying = True
-                self.attacking = False
-                self.state = 'Hit'
-                self.frame_index = 0
-                self.image = self.frames['Hit'][0]
-                return
+                self.player.get_damage()
 
             # Stop charging after duration
             elif self.charge_time >= self.charge_duration:
@@ -586,7 +600,8 @@ class Player(pygame.sprite.Sprite):
         self.timers = {
             'wall jump': Timer(400),
             'wall slide block': Timer(250),
-            'attack block' : Timer(500)
+            'attack block' : Timer(500),
+            'hit' : Timer(400)
         }
 
     def input(self):
@@ -698,6 +713,11 @@ class Player(pygame.sprite.Sprite):
         return pygame.transform.scale(image, new_size)
 
     def animate(self, dt):
+
+        if self.timers['hit'].active:
+            self.flicker(dt)
+            return
+    
         animation_speed = ANIMATION_SPEED * 2 if self.state == 'Attack' else ANIMATION_SPEED
         self.frame_index += animation_speed * dt
         if self.state == 'Attack' and self.frame_index >= len(self.frames[self.state]):
@@ -709,7 +729,13 @@ class Player(pygame.sprite.Sprite):
         if self.attacking and self.frame_index > len(self.frames[self.state]):
             self.attacking = False
 
+        
+
     def get_state(self):
+
+            if self.timers['hit'].active:
+                return
+
             if self.attacking:
                 self.state = 'Attack'
             elif self.on_surface['floor']:
@@ -719,6 +745,23 @@ class Player(pygame.sprite.Sprite):
                     self.state = 'WallSlide'
                 else:
                     self.state = 'Jump' if self.direction.y < 0 else 'Fall'
+
+    def get_damage(self):
+        if not self.timers['hit'].active:
+            self.timers['hit'].activate()
+            self.frame_index = 0
+            self.state = 'Damage'
+
+    def flicker(self, dt):
+            self.state = 'Damage'
+            self.frame_index += ANIMATION_SPEED * 2 * dt
+
+            self.og_image = self.frames['Damage'][
+                int(self.frame_index % len(self.frames['Damage']))
+            ]
+
+            self.image = self.scale_image(self.og_image)
+            self.image = self.image if self.facing_right else pygame.transform.flip(self.image, True, False)
 
     def update(self, dt):
         self.old_rect = self.hitbox_rect.copy()
