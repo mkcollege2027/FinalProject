@@ -15,11 +15,12 @@ class Game:
         self.display_surface = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
         pygame.display.set_caption('Kings Coin')
         self.clock = pygame.time.Clock()
+        self.start_screen = True
+        self.start_font = pygame.font.Font(join('..', 'graphics', 'UI', 'ScrollPixel.ttf'), 60)
         self.death_fade = 0
         self.death_fade_speed = 150
         self.death_font = pygame.font.Font(
-            join('..', 'graphics', 'UI', 'ScrollPixel.ttf'), 100
-)
+            join('..', 'graphics', 'UI', 'ScrollPixel.ttf'), 100)
 
         self.tmx_maps = {0: load_pygame(join('..', 'data', 'tmx', 'basic.tmx'), invert_y=False)}
         self.import_assets()
@@ -59,30 +60,61 @@ class Game:
                     pygame.quit()
                     sys.exit()
 
-            self.level.run(dt)
-            self.ui.update(dt)
+                if self.start_screen:
+                    if event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN:
+                        self.start_screen = False
 
-            # Death screen
-            if self.level.player.dying and self.level.player.death_animation_finished:
-                self.death_fade = min(
-                    255, self.death_fade + self.death_fade_speed * dt
+            if self.start_screen:
+                self.display_surface.fill('black')
+
+                 # Title
+                title = self.start_font.render(
+                    'Collect the Kings stolen treasure', True, 'white'
+                )
+                title_rect = title.get_rect(
+                    center=(WINDOW_WIDTH / 2, WINDOW_HEIGHT / 2 - 100)
                 )
 
-                fade_surface = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT))
-                fade_surface.fill('black')
-                fade_surface.set_alpha(int(self.death_fade))
+                # Attack instructions
+                attack_text = self.font.render('X TO ATTACK', True, 'white')
+                attack_rect = attack_text.get_rect(
+                    center=(WINDOW_WIDTH / 2, WINDOW_HEIGHT / 2)
+                )
 
-                self.display_surface.blit(fade_surface, (0, 0))
+                # Start instructions
+                start_text = self.font.render('PRESS ENTER TO START', True, 'white')
+                start_rect = start_text.get_rect(
+                    center=(WINDOW_WIDTH / 2, WINDOW_HEIGHT / 2 + 80)
+                )
 
-                # Display text after screen is completely black
-                if self.death_fade >= 255:
-                    death_text = self.death_font.render(
-                        'You Died', True, 'white'
+                self.display_surface.blit(title, title_rect)
+                self.display_surface.blit(attack_text, attack_rect)
+                self.display_surface.blit(start_text, start_rect)
+
+            else:
+                self.level.run(dt)
+                self.ui.update(dt)
+
+                # Death screen
+                if self.level.player.dying and self.level.player.death_animation_finished:
+                    self.death_fade = min(
+                        255, self.death_fade + self.death_fade_speed * dt
                     )
-                    death_rect = death_text.get_rect(
-                        center=(WINDOW_WIDTH / 2, WINDOW_HEIGHT / 2)
-                    )
-                    self.display_surface.blit(death_text, death_rect)
+
+                    fade_surface = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT))
+                    fade_surface.fill('black')
+                    fade_surface.set_alpha(int(self.death_fade))
+
+                    self.display_surface.blit(fade_surface, (0, 0))
+
+                    if self.death_fade >= 255:
+                        death_text = self.death_font.render(
+                            'You Died', True, 'white'
+                        )
+                        death_rect = death_text.get_rect(
+                            center=(WINDOW_WIDTH / 2, WINDOW_HEIGHT / 2)
+                        )
+                        self.display_surface.blit(death_text, death_rect)
 
             pygame.display.update()
 
